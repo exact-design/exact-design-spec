@@ -17,6 +17,9 @@ from .slot_proposal import (
 )
 from .util import read_json, resolve_within, safe_slug, sha256_file, write_json
 
+# The compiler used to set this process-wide as a side effect of importing
+# Pillow; the extract path no longer does, so state the guard where it is used.
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "requireAllContexts": True,

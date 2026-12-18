@@ -24,7 +24,7 @@ import pathlib
 import unittest
 from typing import Any
 
-from figma_lossless.validators import (
+from exact_spec.validators import (
     APPROVABLE_DEFECT_TYPES,
     DEVIATION_SELECTOR_FIELDS,
     UNAPPROVABLE_DEFECT_TYPES,
@@ -45,7 +45,7 @@ def _declared_defect_types() -> set[str]:
     source = (
         pathlib.Path(__file__).resolve().parent.parent
         / "src"
-        / "figma_lossless"
+        / "exact_spec"
         / "validators.py"
     )
     tree = ast.parse(source.read_text(encoding="utf-8"))

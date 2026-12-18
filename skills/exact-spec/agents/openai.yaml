@@ -1,0 +1,4 @@
+interface:
+  display_name: "Exact Spec for Figma"
+  short_description: "Extract an exact implementation spec from a Figma frame"
+  default_prompt: "Use $exact-spec:exact-spec to collect Figma REST evidence at a pinned file version and export spec.md and copy.json for this frame."

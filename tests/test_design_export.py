@@ -20,8 +20,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.design_export import export_design
-from figma_lossless.util import write_json
+from exact_spec.design_export import export_design
+from exact_spec.util import write_json
 
 
 FEATURE_ID = "design-export"

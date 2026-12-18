@@ -5,9 +5,9 @@
 검증 모드는 기본으로 **잠겨** 있습니다. 구현물·dev 서버·Playwright·계약 파일이 있고, 세션이 검증을 끝까지 돌리도록 강제되는 것에 동의할 때 풉니다.
 
 ```bash
-figma-lossless mode --set verify      # 이 디렉터리 트리에서 잠금 해제 (.figma-lossless/mode.json)
-FIGMA_LOSSLESS_MODE=verify figma-lossless validate …   # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
-figma-lossless mode --clear           # 파일 삭제 → 다시 잠금 (환경변수가 켜져 있으면 그 프로세스는 여전히 verify)
+exact-spec mode --set verify      # 이 디렉터리 트리에서 잠금 해제 (.exact-spec/mode.json)
+EXACT_SPEC_MODE=verify exact-spec validate …   # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
+exact-spec mode --clear           # 파일 삭제 → 다시 잠금 (환경변수가 켜져 있으면 그 프로세스는 여전히 verify)
 ```
 
 모드 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 씁니다(git 이 저장소를 찾는 방식과 같습니다). 잘못된 값은 무시하고 다음 출처(환경변수 → 파일 → 기본 `extract`)로 넘어갑니다. 잠금 상태에서 `validate`·`propose-*`·`vendor-assets`·캡처 어댑터를 실행하면 리포트·스크린샷 같은 산출물을 만들기 전에 안내 문구와 함께 `exit 1`로 거부됩니다(플러그인 런처의 첫 실행 부트스트랩 캐시는 그 전에 만들어질 수 있습니다). **강제 훅을 켜는 것은 파일입니다** — 훅은 Claude Code 를 띄운 환경만 보므로 명령 앞에 붙인 환경변수로는 켜지지 않습니다([상태와 강제 훅](#상태와-강제-훅)).
@@ -117,9 +117,9 @@ feature 단위로 비는 경우:
 번들은 게이트용 자료구조입니다 — manifest 와 화면별 JSON, node id 로 주소를 매긴 평평한 요소 목록. 사람이 읽고 구현할 형태가 아닙니다. `export-design` 은 같은 증거를 **하나의 읽을 수 있는 문서**로 펴서, 에이전트나 사람에게 "이대로 만들어 주세요" 하고 건넬 수 있게 합니다.
 
 ```bash
-figma-lossless export-design --bundle <bundle> --output spec.md \
+exact-spec export-design --bundle <bundle> --output spec.md \
   --exclude "Status Bar,Home Indicator"          # 디바이스 크롬 제외
-figma-lossless export-design --bundle <bundle> --output spec.json --format json
+exact-spec export-design --bundle <bundle> --output spec.json --format json
 ```
 
 - 요소는 Figma 의 부모/자식 구조 그대로 들여쓰기되고, 각 문구는 그것을 보여주는 노드에 붙습니다.
@@ -139,7 +139,7 @@ Python 3.9+와 Pillow가 필요합니다. 저장소에서 직접 실행할 때�
 **1. 수집** — 파일 버전을 고정하고 노드별 원본과 렌더 PNG를 동결합니다.
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless collect \
+PYTHONPATH=src python3 -m exact_spec collect \
   --file-key <URL의 file key> \
   --node-ids "22137:49538,22137:49564" \
   --output evidence --include-images
@@ -150,7 +150,7 @@ URL의 `node-id=22137-49538`은 `22137:49538`(콜론)으로 변환합니다. exi
 **2. 컴파일** — canonical JSON을 IR로 매핑하고 모든 속성을 회계 처리합니다.
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless compile \
+PYTHONPATH=src python3 -m exact_spec compile \
   --rest-input evidence --output bundle --feature-id <기능 ID> \
   [--variable-defs variable-defs.json] [--flow-contract …] [--component-map …] \
   [--data-contract data-contract.json]
@@ -161,7 +161,7 @@ PYTHONPATH=src python3 -m figma_lossless compile \
 **2.5 계약 초안 받기(선택, 권장)** — 사람이 빈 종이에서 계약을 쓰지 않게 하는 단계입니다. 두 명령 모두 **제안만 하고 아무것도 적용하지 않습니다**(`requiresConfirmation: true`).
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless propose-slots \
+PYTHONPATH=src python3 -m exact_spec propose-slots \
   --bundle bundle --output slots.json [--format md]
 ```
 
@@ -172,7 +172,7 @@ PYTHONPATH=src python3 -m figma_lossless propose-slots \
 - **못 찾는 것**: 로케일마다 형식이 바뀌는 데이터(영문 `1`, 국문 `1개`)는 글자가 다르므로 걸리지 않습니다. 이건 사람이 직접 계약에 넣어야 합니다.
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless propose-reuse \
+PYTHONPATH=src python3 -m exact_spec propose-reuse \
   --bundle bundle --repo-index repo-index.json --output reuse.json [--min-overlap 2]
 ```
 
@@ -231,7 +231,7 @@ node adapters/playwright-capture.mjs --plan capture-plan.json --output actual.js
 **6. 검증** — 실패 시 exit 2이므로 CI merge gate로 바로 사용합니다.
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless validate \
+PYTHONPATH=src python3 -m exact_spec validate \
   --bundle bundle --actual actual-a.json [--actual-b actual-b.json] \
   --output report [--config gate-config.json]
 ```
@@ -248,7 +248,7 @@ PYTHONPATH=src python3 -m figma_lossless validate \
 **7. 카피 감사(선택)** — 로케일별 문구를 구현 없이 추출해 카탈로그와 대조합니다.
 
 ```bash
-PYTHONPATH=src python3 -m figma_lossless export-copy \
+PYTHONPATH=src python3 -m exact_spec export-copy \
   --bundle bundle --output copy.json [--format csv]
 ```
 
@@ -296,12 +296,12 @@ PYTHONPATH=src python3 -m figma_lossless export-copy \
 
 ## 상태와 강제 훅
 
-`skills/verify-design/SKILL.md`의 실행 정책(완주 원칙·스코프·역질문 규칙) 중 기계적으로 판정 가능한 부분은 플러그인 훅(`hooks/hooks.json` + `hooks/harness_hook.py`)이 강제합니다. 플러그인 설치 시 자동 등록되고 제거 시 함께 사라집니다. **검증 모드로 잠금을 푼 디렉터리에서만 동작하고**, 추출 모드에서는 어떤 이벤트에도 반응하지 않습니다(상태 파일도 만들지 않습니다).
+`skills/exact-spec/SKILL.md`의 실행 정책(완주 원칙·스코프·역질문 규칙) 중 기계적으로 판정 가능한 부분은 플러그인 훅(`hooks/hooks.json` + `hooks/harness_hook.py`)이 강제합니다. 플러그인 설치 시 자동 등록되고 제거 시 함께 사라집니다. **검증 모드로 잠금을 푼 디렉터리에서만 동작하고**, 추출 모드에서는 어떤 이벤트에도 반응하지 않습니다(상태 파일도 만들지 않습니다).
 
-상태 파일 `<cwd>/.figma-lossless/state.json`의 FSM:
+상태 파일 `<cwd>/.exact-spec/state.json`의 FSM:
 
 ```text
-            collect/compile 실행 관찰, 또는 /verify-design 호출 프롬프트
+            collect/compile 실행 관찰, 또는 /exact-spec 호출 프롬프트
  inactive ────────────────────────────────────────▶ active(scope)
     ▲                                          │        │
     │ 24h 무활동 자동 만료 / reset               │        │ pause --reason "<사유>"
@@ -314,7 +314,7 @@ PYTHONPATH=src python3 -m figma_lossless export-copy \
 ```
 
 - **Stop**: 활성·비터미널 워크플로가 있으면 세션 종료를 차단하고 "계속하거나 pause를 선언하라"를 주입합니다. 터미널 판정은 훅이 `gate-results.json`을 직접 읽어 내립니다. 3회 연속 차단 후에는 통과시켜 세션을 가두지 않습니다.
-- **오발동 방지**: 훅은 전역 등록이지만 활성화는 실제 하네스 명령 관찰 또는 명시적 `/verify-design` 호출 프롬프트에서만 일어납니다(단순 언급은 무시). 24시간 무활동 상태는 자가 치유(비활성화)되고, `PreToolUse` 승인 요구는 `gate-config*.json`(키 1개 이상) 또는 그 외 `.json`의 서로 다른 게이트 키 2개 이상에만 적용됩니다. 소스 파일은 검사하지 않습니다.
+- **오발동 방지**: 훅은 전역 등록이지만 활성화는 실제 하네스 명령 관찰 또는 명시적 `/exact-spec` 호출 프롬프트에서만 일어납니다(단순 언급은 무시). 24시간 무활동 상태는 자가 치유(비활성화)되고, `PreToolUse` 승인 요구는 `gate-config*.json`(키 1개 이상) 또는 그 외 `.json`의 서로 다른 게이트 키 2개 이상에만 적용됩니다. 소스 파일은 검사하지 않습니다.
 - **탈출구**: 요청 결함으로 멈출 때는 `python3 "$PLUGIN_ROOT/hooks/harness_hook.py" pause --reason "<사유>"`(사유 필수, 감사 가능). 방치 상태 즉시 정리는 같은 스크립트의 `reset`(사유 불필요). 훅 내부 오류는 fail-open이라 무관한 작업을 깨지 않습니다.
 
 ### 멈춤은 두 종류다
@@ -353,7 +353,7 @@ Stop 시점에 아직 flush 되지 않을 수 있어 이전 턴 텍스트를 읽
 
 1. **단계 순서 = 데이터 의존성 (Make 방식 DAG).** `collect → compile → 구현 → capture → validate`의 순서는 전이 테이블이 아니라 "각 단계의 입력이 이전 단계의 산출물 파일"이라는 사실로 강제됩니다. 순서를 건너뛰면 다음 단계가 입력 부재로 실패합니다.
 2. **진행 상태 = 디스크의 산출물.** "어디까지 왔나"는 상태 변수가 아니라 evidence/bundle/report 산출물의 존재와 신선도로 복원합니다. 각 산출물이 입력의 SHA-256과 파일 버전을 품고 있어 상태가 현실과 어긋날 수 없습니다. 세션이 끊겨도 손실이 없습니다.
-3. **세션 정지 판정 = 소형 FSM (강제 훅).** `<cwd>/.figma-lossless/state.json`이 "이 세션이 지금 멈춰도 되는가" 하나만 판정합니다. 아래 [상태와 강제 훅](#상태와-강제-훅) 참조.
+3. **세션 정지 판정 = 소형 FSM (강제 훅).** `<cwd>/.exact-spec/state.json`이 "이 세션이 지금 멈춰도 되는가" 하나만 판정합니다. 아래 [상태와 강제 훅](#상태와-강제-훅) 참조.
 4. **노드별 완료 장부 = Coverage Ledger.** IR 안의 노드별 상태(`discovered → contextFetched → specCompiled → implemented → …passed`)는 전이를 실행하는 컨트롤러가 아니라 **증명된 것의 기록**이며, 게이트가 읽고 판정합니다.
 
 검증의 근거는 항상 관찰된 사실입니다: 수집 완전성은 `expected == collected` manifest로, 스타일은 canonical JSON 수치 대 computed style로, 완료는 훅이 직접 읽는 `gate-results.json`으로 — 에이전트의 주장은 어디에서도 신뢰 근거가 아닙니다.

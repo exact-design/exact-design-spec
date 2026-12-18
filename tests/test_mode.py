@@ -1,7 +1,7 @@
 """Extract mode is the default; verification is locked until unlocked on purpose.
 
 The harness is published for people who want a lossless spec first. Nothing
-that judges an implementation — capture, gates, the Stop-blocking hooks —
+that judges an implementation — capture, gates —
 may switch itself on because someone ran `collect`.
 """
 
@@ -16,11 +16,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from figma_lossless import mode as mode_module
-from figma_lossless.cli import main
+from exact_spec import mode as mode_module
+from exact_spec.cli import main
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-HOOK = REPOSITORY_ROOT / "hooks" / "harness_hook.py"
 ADAPTER = REPOSITORY_ROOT / "adapters" / "playwright-capture.mjs"
 
 LOCKED_COMMANDS = (
@@ -35,31 +34,8 @@ LOCKED_COMMANDS = (
 
 def extract_env(base: dict | None = None) -> dict:
     env = dict(os.environ if base is None else base)
-    env.pop("FIGMA_LOSSLESS_MODE", None)
+    env.pop("EXACT_SPEC_MODE", None)
     return env
-
-
-def run_hook(event: str, payload: dict, cwd: Path, env: dict) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(HOOK), event],
-        input=json.dumps(payload),
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-
-
-def run_hook_subcommand(args: list[str], cwd: Path, env: dict) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(HOOK), *args],
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
 
 
 class ResolveModeTest(unittest.TestCase):
@@ -72,7 +48,7 @@ class ResolveModeTest(unittest.TestCase):
     def test_mode_file_unlocks_verify(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = mode_module.set_mode("verify", directory)
-            self.assertEqual(path, Path(directory) / ".figma-lossless" / "mode.json")
+            self.assertEqual(path, Path(directory) / ".exact-spec" / "mode.json")
             self.assertEqual(
                 mode_module.resolve_mode(directory, environ={}), ("verify", "file")
             )
@@ -87,7 +63,7 @@ class ResolveModeTest(unittest.TestCase):
             mode_module.set_mode("verify", directory)
             self.assertEqual(
                 mode_module.resolve_mode(
-                    directory, environ={"FIGMA_LOSSLESS_MODE": "extract"}
+                    directory, environ={"EXACT_SPEC_MODE": "extract"}
                 ),
                 ("extract", "env"),
             )
@@ -99,7 +75,7 @@ class ResolveModeTest(unittest.TestCase):
             target.write_text('{"mode": "yes please"}', encoding="utf-8")
             self.assertEqual(
                 mode_module.resolve_mode(
-                    directory, environ={"FIGMA_LOSSLESS_MODE": "VERIFY"}
+                    directory, environ={"EXACT_SPEC_MODE": "VERIFY"}
                 ),
                 ("extract", "default"),
             )
@@ -180,7 +156,7 @@ class CliLockTest(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(out)
         self.assertEqual(payload["mode"], "verify")
-        self.assertTrue((self.cwd / ".figma-lossless" / "mode.json").exists())
+        self.assertTrue((self.cwd / ".exact-spec" / "mode.json").exists())
 
         code, out, _ = self._capture(["mode"])
         self.assertEqual(json.loads(out), {"mode": "verify", "source": "file"})
@@ -208,13 +184,13 @@ class CliLockTest(unittest.TestCase):
             self.assertEqual(raised.exception.code, 0, argv)
 
     def test_set_reports_the_effective_mode_when_the_environment_overrides(self) -> None:
-        with mock.patch.dict(os.environ, {"FIGMA_LOSSLESS_MODE": "verify"}):
+        with mock.patch.dict(os.environ, {"EXACT_SPEC_MODE": "verify"}):
             code, out, err = self._capture(["mode", "--set", "extract"])
         self.assertEqual(code, 0)
         payload = json.loads(out)
         self.assertEqual((payload["mode"], payload["source"], payload["fileMode"]), ("verify", "env", "extract"))
         self.assertIn("overrides", err)
-        with mock.patch.dict(os.environ, {"FIGMA_LOSSLESS_MODE": "extract"}):
+        with mock.patch.dict(os.environ, {"EXACT_SPEC_MODE": "extract"}):
             code, out, _ = self._capture(["mode", "--set", "verify"])
         self.assertEqual(json.loads(out)["mode"], "extract")
         # Without the override the file speaks for itself.
@@ -273,136 +249,6 @@ class CaptureAdapterLockTest(unittest.TestCase):
             self.assertNotIn("verification mode is locked", result.stderr)
             self.assertIn("Playwright must be installed", result.stderr)
             self.assertFalse((cwd / "out" / "actual.json").exists())
-
-
-class HooksAreInertInExtractModeTest(unittest.TestCase):
-    """Every lifecycle event is a no-op until the directory is unlocked."""
-
-    def _active_state(self, cwd: Path) -> None:
-        state_dir = cwd / ".figma-lossless"
-        state_dir.mkdir(parents=True, exist_ok=True)
-        (state_dir / "state.json").write_text(
-            json.dumps(
-                {
-                    "active": True,
-                    "scope": "full",
-                    "terminal": False,
-                    "pausedForUser": False,
-                    "pauseReason": None,
-                    "blockCount": 0,
-                    "lastActivityAt": "2999-01-01T00:00:00+00:00",
-                    "lastValidate": None,
-                }
-            ),
-            encoding="utf-8",
-        )
-
-    def test_collect_does_not_start_tracking(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            payload = {
-                "cwd": str(cwd),
-                "tool_name": "Bash",
-                "tool_input": {
-                    "command": f"python3 /opt/run_harness.py collect --output {cwd}/evidence"
-                },
-                "tool_response": {"stdout": "{}"},
-            }
-            result = run_hook("PostToolUse", payload, cwd, extract_env())
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse((cwd / ".figma-lossless" / "state.json").exists())
-
-    def test_stop_never_blocks_and_session_start_stays_quiet(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            self._active_state(cwd)
-            payload = {"cwd": str(cwd), "last_assistant_message": "Done."}
-            for event in ("Stop", "SessionStart", "UserPromptSubmit"):
-                result = run_hook(event, {**payload, "prompt": "/verify-design x"}, cwd, extract_env())
-                self.assertEqual(result.returncode, 0, (event, result.stderr))
-                self.assertEqual(result.stdout.strip(), "", event)
-            # State on disk is untouched, so unlocking later resumes it.
-            state = json.loads((cwd / ".figma-lossless" / "state.json").read_text())
-            self.assertEqual(state["blockCount"], 0)
-            self.assertTrue(state["active"])
-
-    def test_gate_config_edits_are_not_challenged(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            payload = {
-                "cwd": str(cwd),
-                "tool_name": "Write",
-                "tool_input": {
-                    "file_path": str(cwd / "gate-config.json"),
-                    "content": '{"geometryTolerancePx": 40}',
-                },
-            }
-            result = run_hook("PreToolUse", payload, cwd, extract_env())
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), "")
-
-    def test_scope_declaration_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            result = run_hook_subcommand(["scope", "--set", "full"], cwd, extract_env())
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("mode --set verify", result.stderr)
-            self.assertFalse((cwd / ".figma-lossless" / "state.json").exists())
-
-    def test_mode_file_unlocks_the_hooks_too(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            mode_module.set_mode("verify", cwd)
-            self._active_state(cwd)
-            payload = {"cwd": str(cwd), "last_assistant_message": "Done."}
-            result = run_hook("Stop", payload, cwd, extract_env())
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout)["decision"], "block")
-
-    def test_hook_resolves_the_nearest_mode_file_above_cwd(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            nested = root / "packages" / "web"
-            nested.mkdir(parents=True)
-            mode_module.set_mode("verify", root)
-            self._active_state(nested)
-            payload = {"cwd": str(nested), "last_assistant_message": "Done."}
-            result = run_hook("Stop", payload, nested, extract_env())
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout)["decision"], "block")
-
-    def test_hook_and_package_resolve_the_same_mode(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            cwd = Path(directory)
-            cases = [
-                (extract_env(), None, "extract"),
-                (extract_env(), "verify", "verify"),
-                ({**extract_env(), "FIGMA_LOSSLESS_MODE": "verify"}, None, "verify"),
-                ({**extract_env(), "FIGMA_LOSSLESS_MODE": "extract"}, "verify", "extract"),
-                ({**extract_env(), "FIGMA_LOSSLESS_MODE": "bogus"}, "verify", "verify"),
-            ]
-            for env, file_mode, expected in cases:
-                mode_module.clear_mode(cwd)
-                if file_mode:
-                    mode_module.set_mode(file_mode, cwd)
-                self.assertEqual(
-                    mode_module.resolve_mode(cwd, environ=env)[0], expected, (env, file_mode)
-                )
-                probe = subprocess.run(
-                    [
-                        sys.executable,
-                        "-c",
-                        "import importlib.util,sys;"
-                        f"spec=importlib.util.spec_from_file_location('h', {str(HOOK)!r});"
-                        "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);"
-                        f"print(m._resolve_mode({str(cwd)!r}))",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                    check=False,
-                )
-                self.assertEqual(probe.stdout.strip(), expected, (env, file_mode, probe.stderr))
 
 
 if __name__ == "__main__":

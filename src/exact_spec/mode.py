@@ -3,28 +3,19 @@
 Readers who arrive at this repository want one thing first: a lossless copy
 of a Figma design they can implement from. That needs a token and three
 commands (`collect`, `compile`, `export-design`). Everything past that —
-capture, gates, enforcement hooks — assumes an implementation exists and a
+capture and gates (experimental) — assumes an implementation exists and a
 person has agreed to be held to a contract. Turning that on by accident is
-how the enforcement hook ends up blocking a session that only wanted a spec.
+how a session that only wanted a spec ends up running a verification.
 
 So the harness ships in `extract` mode. Verification commands refuse to run
 until someone unlocks `verify` mode on purpose, either per directory tree
-(`figma-lossless mode --set verify`, which writes
-`<cwd>/.figma-lossless/mode.json`; the nearest such file at or above the
+(`exact-spec mode --set verify`, which writes
+`<cwd>/.exact-spec/mode.json`; the nearest such file at or above the
 current directory applies, so a subdirectory inherits its project's mode)
-or per process (`FIGMA_LOSSLESS_MODE=verify`). A valid environment value
+or per process (`EXACT_SPEC_MODE=verify`). A valid environment value
 wins over the file so CI can pin a mode without touching the working tree;
 an invalid value in either place is ignored and resolution falls through to
 the next source, so a typo can never unlock on its own.
-
-Only the file reaches the Claude Code hooks: they run in the host's
-environment, not in the shell that ran one command, so
-`FIGMA_LOSSLESS_MODE=verify figma-lossless validate …` unlocks that one
-process and nothing else.
-
-`hooks/harness_hook.py` re-implements `resolve_mode` because it runs under
-the system interpreter with no access to this package; the two must agree,
-and `tests/test_mode.py` checks that they do.
 """
 
 from __future__ import annotations
@@ -39,8 +30,8 @@ EXTRACT_MODE = "extract"
 VERIFY_MODE = "verify"
 MODES = (EXTRACT_MODE, VERIFY_MODE)
 
-MODE_ENV = "FIGMA_LOSSLESS_MODE"
-STATE_DIR_NAME = ".figma-lossless"
+MODE_ENV = "EXACT_SPEC_MODE"
+STATE_DIR_NAME = ".exact-spec"
 MODE_FILE_NAME = "mode.json"
 
 # Commands that only read Figma and write documents. They never look at an
@@ -62,8 +53,8 @@ def find_mode_file(cwd: Path | str | None = None) -> Path | None:
 
     Walking up mirrors how git finds its repository: a mode declared at a
     project root should hold for commands run from a package inside it, and
-    the hooks, which only know the session's directory, must land on the
-    same file as a command run from a subdirectory.
+    a command run from a subdirectory must land on the same file as one run
+    from the project root.
     """
 
     # absolute(), not resolve(): keep the caller's spelling of a symlinked
@@ -141,8 +132,7 @@ def locked_message(command: str) -> str:
         f"'{command}' is a verification command and verification mode is "
         "locked (the harness ships in extract mode: collect, compile, "
         "export-design, export-copy). Unlock it on purpose with\n"
-        "  figma-lossless mode --set verify        # this directory tree, "
-        "writes .figma-lossless/mode.json and also arms the Claude Code hooks\n"
-        f"or  {MODE_ENV}=verify                      # this process only; "
-        "the hooks do not see it"
+        "  exact-spec mode --set verify        # this directory tree, "
+        "writes .exact-spec/mode.json\n"
+        f"or  {MODE_ENV}=verify                      # this process only"
     )

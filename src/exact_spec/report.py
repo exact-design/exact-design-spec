@@ -66,7 +66,7 @@ def render_report(result: dict[str, Any], output_dir: Path) -> Path:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lossless Figma gate report · {_e(result.get('featureId'))}</title>
+  <title>Exact Spec gate report · {_e(result.get('featureId'))}</title>
   <style>
     :root {{ color-scheme: dark; --bg:#0b0e14; --panel:#121722; --line:#273044;
       --text:#edf2ff; --muted:#9ba8bf; --red:#ff647c; --green:#43d18b;
@@ -107,7 +107,7 @@ def render_report(result: dict[str, Any], output_dir: Path) -> Path:
   </style>
 </head>
 <body><main>
-  <div class="headline"><h1>Lossless design gate</h1><span class="badge {status_class}">{status}</span></div>
+  <div class="headline"><h1>Exact Spec gate</h1><span class="badge {status_class}">{status}</span></div>
   <div class="muted">Feature: <code>{_e(result.get('featureId'))}</code></div>
   {provenance_warning}
   <section class="cards">

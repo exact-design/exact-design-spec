@@ -12,7 +12,7 @@ A version is declared in six files and one git tag, and they must always agree:
 |---|---|
 | `pyproject.toml` | `version = "X.Y.Z"` |
 | `.claude-plugin/plugin.json` | `"version": "X.Y.Z"` |
-| `.claude-plugin/marketplace.json` | `"version"` of the `figma-lossless` entry |
+| `.claude-plugin/marketplace.json` | `"version"` of the `exact-spec` entry |
 | `.codex-plugin/plugin.json` | `"version": "X.Y.Z"` |
 | `README.md` | version badge, `img.shields.io/badge/version-X.Y.Z-blue` |
 | `CHANGELOG.md` | topmost `## [X.Y.Z] — YYYY-MM-DD` heading |
@@ -20,7 +20,7 @@ A version is declared in six files and one git tag, and they must always agree:
 
 `scripts/check-version.sh` checks the six files on every push, and checks the tag name when CI runs for a tag. A version that has no tag is not a release.
 
-`src/figma_lossless/__init__.py` also has a `__version__`, but it is stale (`0.1.0`) and nothing reads it. It is not part of this scheme; fixing it is a source change that needs its own review.
+`src/exact_spec/__init__.py` also has a `__version__`, but it is stale (`0.1.0`) and nothing reads it. It is not part of this scheme; fixing it is a source change that needs its own review.
 
 ## Choosing the number
 
@@ -74,4 +74,4 @@ Checked against `git log` on 2026-10-07. The only tag is `v0.7.1`.
 - **`0.5.0`, `0.4.0` and `0.3.0` have no tag and no commit.** They appear in `CHANGELOG.md` but no commit in this repository ever declared them; history starts at `0.6.0`. They cannot be tagged.
 - **`v0.7.1` is correct.** It is an annotated tag on `e85b3ba`, the merge of PR #6, where every place above declares `0.7.1`, and it is an ancestor of `origin/main`. The commit that first set `0.7.1` is `c9aa0f0`; the two commits have identical trees. This is a one-time exception for a tag that already existed; new tags follow step 6 of the release procedure.
 - **`0.7.1` is a patch that includes a small addition** (`allowedOrigins` in capture plans). Under the rules above this would be a minor. The number is left as it is, since it is already released.
-- **`src/figma_lossless/__init__.py` declares `__version__ = "0.1.0"`** and has not been kept in step (see "Where the version lives").
+- **`src/exact_spec/__init__.py` declares `__version__ = "0.1.0"`** and has not been kept in step (see "Where the version lives").

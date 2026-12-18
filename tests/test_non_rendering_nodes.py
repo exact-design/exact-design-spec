@@ -13,7 +13,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from figma_lossless.compiler import (
+from exact_spec.compiler import (
     non_rendering_reason,
     walk_canonical_nodes,
 )

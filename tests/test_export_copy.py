@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.cli import main
-from figma_lossless.copy_export import export_copy
-from figma_lossless.util import read_json, write_json
+from exact_spec.cli import main
+from exact_spec.copy_export import export_copy
+from exact_spec.util import read_json, write_json
 
 
 def _screen(

@@ -8,14 +8,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from figma_lossless.collector import (
+from exact_spec.collector import (
     MAX_IMAGE_BYTES,
     CollectOptions,
     FigmaCollector,
     HTTPResponse,
 )
-from figma_lossless.compiler import CompileOptions, DesignCompiler
-from figma_lossless.util import read_json, safe_slug, sha256_file, write_json
+from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.util import read_json, safe_slug, sha256_file, write_json
 
 
 # 1x1 white PNG — the smallest valid rendered-image payload.
@@ -313,7 +313,7 @@ def write_rest_input(
 
     Mirrors the collector's own on-disk layout (`rest/nodes`, optionally
     `rest/images`, `rest/collection-manifest.json`) so the compiler is
-    exercised against exactly the shape `figma-lossless collect` produces.
+    exercised against exactly the shape `exact-spec collect` produces.
     """
 
     directory = root / "rest-input"

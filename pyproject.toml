@@ -3,16 +3,20 @@ requires = ["setuptools>=68,<82"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "figma-lossless"
-version = "0.7.1"
-description = "Collect Figma REST evidence losslessly, compile it into a verifiable design contract, and gate UI implementations against it."
+name = "exact-spec"
+version = "1.0.0"
+description = "Exact Spec for Figma: collect a pinned Figma file version, compile it into a Design IR with per-property accounting, and export an implementation spec nothing was silently dropped from."
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
-dependencies = ["Pillow>=10,<13"]
+dependencies = []
+
+[project.optional-dependencies]
+# Only the experimental verify mode (screenshot comparison) needs Pillow.
+verify = ["Pillow>=10,<13"]
 
 [project.scripts]
-figma-lossless = "figma_lossless.cli:main"
+exact-spec = "exact_spec.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,19 +1,19 @@
 {
-  "name": "figma-lossless",
-  "version": "0.7.1",
-  "description": "Collect Figma REST evidence losslessly, compile it into a verifiable design contract, and gate UI implementations against that contract.",
+  "name": "exact-spec",
+  "version": "1.0.0",
+  "description": "Collect a pinned Figma file version, compile it with per-property accounting, and export an implementation spec (spec.md) and copy.json that nothing was silently dropped from.",
   "author": {
     "name": "joonseong11",
     "url": "https://github.com/joonseong11"
   },
-  "homepage": "https://github.com/joonseong11/figma-lossless#readme",
-  "repository": "https://github.com/joonseong11/figma-lossless",
+  "homepage": "https://github.com/joonseong11/exact-spec#readme",
+  "repository": "https://github.com/joonseong11/exact-spec",
   "license": "MIT",
   "keywords": [
     "figma",
-    "design-system",
-    "ui-verification",
-    "visual-testing",
-    "playwright"
+    "design-to-code",
+    "design-spec",
+    "design-tokens",
+    "agent-skill"
   ]
 }

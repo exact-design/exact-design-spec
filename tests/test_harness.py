@@ -10,11 +10,11 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from figma_lossless.assets import vendor_assets
-from figma_lossless.compiler import CompileOptions, DesignCompiler
-from figma_lossless.report import render_report
-from figma_lossless.util import read_json, resolve_within, write_json
-from figma_lossless.validators import (
+from exact_spec.assets import vendor_assets
+from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.report import render_report
+from exact_spec.util import read_json, resolve_within, write_json
+from exact_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,
@@ -125,7 +125,7 @@ class HarnessTest(unittest.TestCase):
         self.assertTrue(result["passed"], result["defects"])
         report = render_report(result, output)
         self.assertTrue(report.exists())
-        self.assertIn("Lossless design gate", report.read_text(encoding="utf-8"))
+        self.assertIn("Exact Spec gate", report.read_text(encoding="utf-8"))
 
     def test_copy_geometry_and_visual_drift_are_hard_failures(self) -> None:
         self._compile()
@@ -246,7 +246,7 @@ class HarnessTest(unittest.TestCase):
             )
 
         with patch(
-            "figma_lossless.assets._download_asset",
+            "exact_spec.assets._download_asset",
             side_effect=fake_download,
         ):
             result = vendor_assets(self.bundle)

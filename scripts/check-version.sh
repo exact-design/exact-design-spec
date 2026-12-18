@@ -39,9 +39,9 @@ def changelog_version(text):
 claude_plugin = json.loads(read(".claude-plugin/plugin.json"))
 codex_plugin = json.loads(read(".codex-plugin/plugin.json"))
 marketplace = json.loads(read(".claude-plugin/marketplace.json"))
-entries = [p for p in marketplace["plugins"] if p.get("name") == "figma-lossless"]
+entries = [p for p in marketplace["plugins"] if p.get("name") == "exact-spec"]
 if len(entries) != 1:
-    raise SystemExit("marketplace.json must list figma-lossless exactly once")
+    raise SystemExit("marketplace.json must list exact-spec exactly once")
 
 values = {
     "pyproject.toml": one(r'^version = "([^"]+)"$', table(read("pyproject.toml"), "project"), "pyproject [project] version"),

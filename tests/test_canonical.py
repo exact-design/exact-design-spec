@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.cli import main
-from figma_lossless.compiler import (
+from exact_spec.cli import main
+from exact_spec.compiler import (
     CanonicalMapper,
     CompileOptions,
     DesignCompiler,
@@ -16,8 +16,8 @@ from figma_lossless.compiler import (
     linear_gradient,
     paint_hex,
 )
-from figma_lossless.util import read_json, safe_slug, sha256_file, write_json
-from figma_lossless.validators import (
+from exact_spec.util import read_json, safe_slug, sha256_file, write_json
+from exact_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,

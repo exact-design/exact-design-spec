@@ -1,35 +1,35 @@
 {
-  "name": "figma-lossless",
-  "version": "0.7.1",
-  "description": "Collect Figma REST evidence losslessly, compile it into a verifiable design contract, and gate UI implementations against that contract.",
+  "name": "exact-spec",
+  "version": "1.0.0",
+  "description": "Collect a pinned Figma file version, compile it with per-property accounting, and export an implementation spec (spec.md) and copy.json that nothing was silently dropped from.",
   "author": {
     "name": "joonseong11",
     "url": "https://github.com/joonseong11"
   },
-  "homepage": "https://github.com/joonseong11/figma-lossless#readme",
-  "repository": "https://github.com/joonseong11/figma-lossless",
+  "homepage": "https://github.com/joonseong11/exact-spec#readme",
+  "repository": "https://github.com/joonseong11/exact-spec",
   "keywords": [
     "figma",
-    "design-system",
-    "ui-verification",
-    "visual-testing",
-    "playwright"
+    "design-to-code",
+    "design-spec",
+    "design-tokens",
+    "agent-skill"
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Figma Lossless",
-    "shortDescription": "Extract Figma designs losslessly; unlock exact UI gates when needed",
-    "longDescription": "Collect Figma REST evidence losslessly, compile it into a Design IR with property accounting, capture the implementation, and fail incomplete structure, copy, geometry, style, asset, visual, component, or flow coverage.",
+    "displayName": "Exact Spec for Figma",
+    "shortDescription": "Turn a Figma frame into an exact implementation spec with nothing silently dropped",
+    "longDescription": "Collect Figma REST evidence pinned to one file version, compile it into a Design IR with per-property accounting, and export spec.md and copy.json for an agent or person to implement from. Values that could not be compiled are listed, never dropped.",
     "developerName": "joonseong11",
     "category": "Developer Tools",
     "capabilities": [
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/joonseong11/figma-lossless",
+    "websiteURL": "https://github.com/joonseong11/exact-spec",
     "defaultPrompt": [
-      "Collect this Figma screen and export a specification I can implement from.",
-      "Verify this UI implementation against its compiled Figma contract."
+      "/exact-spec Extract an implementation spec from this Figma frame: <Figma URL>",
+      "Export the exact copy of this Figma frame so I can compare it with our i18n catalogs."
     ]
   }
 }

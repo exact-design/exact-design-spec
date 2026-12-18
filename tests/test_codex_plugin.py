@@ -12,10 +12,10 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-PLUGIN_NAME = "figma-lossless"
-MARKETPLACE_NAME = "figma-lossless-dev"
+PLUGIN_NAME = "exact-spec"
+MARKETPLACE_NAME = "exact-spec"
 LAUNCHER = (
-    REPOSITORY_ROOT / "skills" / "verify-design" / "scripts" / "run_harness.py"
+    REPOSITORY_ROOT / "skills" / "exact-spec" / "scripts" / "run_harness.py"
 )
 
 
@@ -42,17 +42,17 @@ class PluginManifestTest(unittest.TestCase):
         self.assertEqual(manifest["skills"], "./skills/")
         self.assertTrue(
             (
-                REPOSITORY_ROOT / "skills" / "verify-design" / "SKILL.md"
+                REPOSITORY_ROOT / "skills" / "exact-spec" / "SKILL.md"
             ).is_file()
         )
         skill_metadata = (
             REPOSITORY_ROOT
             / "skills"
-            / "verify-design"
+            / "exact-spec"
             / "agents"
             / "openai.yaml"
         ).read_text(encoding="utf-8")
-        self.assertIn(f"${manifest['name']}:verify-design", skill_metadata)
+        self.assertIn(f"${manifest['name']}:exact-spec", skill_metadata)
 
     def test_claude_manifest_matches_the_codex_manifest(self) -> None:
         claude = self._manifest(".claude-plugin")
@@ -121,11 +121,11 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_skill_resolves_paths_from_the_plugin_root(self) -> None:
         skill = (
-            REPOSITORY_ROOT / "skills" / "verify-design" / "SKILL.md"
+            REPOSITORY_ROOT / "skills" / "exact-spec" / "SKILL.md"
         ).read_text(encoding="utf-8")
         self.assertIn("CLAUDE_PLUGIN_ROOT", skill)
         self.assertIn(
-            "${PLUGIN_ROOT}/skills/verify-design/scripts/run_harness.py", skill
+            "${PLUGIN_ROOT}/skills/exact-spec/scripts/run_harness.py", skill
         )
         self.assertIn("${PLUGIN_ROOT}/adapters/playwright-capture.mjs", skill)
 
@@ -142,8 +142,10 @@ class LauncherBootstrapTest(unittest.TestCase):
         launcher = _load_launcher()
         self.assertEqual(
             list(launcher.HARNESS_DEPENDENCIES),
-            pyproject["project"]["dependencies"],
+            pyproject["project"]["optional-dependencies"]["verify"],
         )
+        # The extract path has no third-party dependency at all.
+        self.assertEqual(pyproject["project"]["dependencies"], [])
 
     def test_cache_location_honours_the_override(self) -> None:
         launcher = _load_launcher()
@@ -157,12 +159,11 @@ class LauncherBootstrapTest(unittest.TestCase):
         version = f"{sys.version_info.major}.{sys.version_info.minor}"
         self.assertEqual(venv.name, f"venv-py{version}")
 
-    @unittest.skipUnless(_pillow_available(), "Pillow is required")
     def test_packaged_launcher_resolves_the_repository_runtime(self) -> None:
         environment = dict(os.environ)
         # The current interpreter already satisfies the dependencies, so assert
         # the fast path without allowing a network install to mask a regression.
-        environment["FIGMA_LOSSLESS_NO_BOOTSTRAP"] = "1"
+        environment["EXACT_SPEC_NO_BOOTSTRAP"] = "1"
         result = subprocess.run(
             [sys.executable, str(LAUNCHER), "--help"],
             cwd=Path(tempfile.gettempdir()),
@@ -172,12 +173,12 @@ class LauncherBootstrapTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Collect Figma REST evidence losslessly", result.stdout)
+        self.assertIn("Exact Spec for Figma", result.stdout)
 
     def test_launcher_reports_a_clear_error_when_bootstrap_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             result = self._run_without_pillow(
-                directory, {"FIGMA_LOSSLESS_NO_BOOTSTRAP": "1"}
+                directory, {"EXACT_SPEC_NO_BOOTSTRAP": "1"}
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("Pillow is required", result.stderr)
@@ -190,16 +191,38 @@ class LauncherBootstrapTest(unittest.TestCase):
             blocker = Path(directory) / "blocker"
             blocker.write_text("not a directory\n", encoding="utf-8")
             result = self._run_without_pillow(
-                directory, {"FIGMA_LOSSLESS_CACHE_DIR": str(blocker / "cache")}
+                directory, {"EXACT_SPEC_CACHE_DIR": str(blocker / "cache")}
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("preparing an isolated Python environment", result.stderr)
         self.assertIn("Pillow is required", result.stderr)
 
-    def _run_without_pillow(self, directory: str, overrides: dict):
-        """Run the launcher with `PIL` made unimportable for the child process."""
+    def test_extract_commands_never_bootstrap_without_pillow(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            # The cache path is unusable, so any bootstrap attempt would be
+            # visible on stderr; extract commands must not even try.
+            blocker = Path(directory) / "blocker"
+            blocker.write_text("not a directory\n", encoding="utf-8")
+            for command in (["--help"], ["mode"], ["export-design", "--help"]):
+                result = self._run_without_pillow(
+                    directory,
+                    {"EXACT_SPEC_CACHE_DIR": str(blocker / "cache")},
+                    command,
+                )
+                self.assertEqual(result.returncode, 0, (command, result.stderr))
+                self.assertNotIn("isolated Python environment", result.stderr)
+                self.assertNotIn("Pillow", result.stderr)
+
+    def _run_without_pillow(
+        self, directory: str, overrides: dict, command: list[str] | None = None
+    ):
+        """Run the launcher with `PIL` made unimportable for the child process.
+
+        The default command is a verify-mode one (`validate`), the only kind
+        that needs Pillow; the unlock keeps it past the mode lock.
+        """
         blocked = Path(directory) / "sitedir"
-        blocked.mkdir()
+        blocked.mkdir(exist_ok=True)
         (blocked / "sitecustomize.py").write_text(
             """
 import sys
@@ -217,13 +240,17 @@ sys.meta_path.insert(0, _BlockPillow())
             encoding="utf-8",
         )
         environment = dict(os.environ)
-        environment.pop("FIGMA_LOSSLESS_NO_BOOTSTRAP", None)
-        environment.pop("FIGMA_LOSSLESS_CACHE_DIR", None)
-        environment.pop("FIGMA_LOSSLESS_BOOTSTRAPPED", None)
+        environment.pop("EXACT_SPEC_NO_BOOTSTRAP", None)
+        environment.pop("EXACT_SPEC_CACHE_DIR", None)
+        environment.pop("EXACT_SPEC_BOOTSTRAPPED", None)
         environment["PYTHONPATH"] = str(blocked)
+        environment["EXACT_SPEC_MODE"] = "verify"
         environment.update(overrides)
+        argv = command or [
+            "validate", "--bundle", "b", "--actual", "a.json", "--output", "r",
+        ]
         return subprocess.run(
-            [sys.executable, str(LAUNCHER), "--help"],
+            [sys.executable, str(LAUNCHER), *argv],
             cwd=Path(tempfile.gettempdir()),
             env=environment,
             capture_output=True,

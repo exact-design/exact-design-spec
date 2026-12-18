@@ -1,4 +1,4 @@
-# Figma Lossless
+# Exact Spec for Figma
 
 <p align="center">
   <strong>Figma 시안을 값 하나 잃지 않고 꺼내, 사람과 에이전트가 그대로 구현할 수 있는 문서로 만듭니다.</strong>
@@ -35,26 +35,26 @@
 ### 1. 설치
 
 ```bash
-git clone https://github.com/joonseong11/figma-lossless.git ~/figma-lossless
+git clone https://github.com/joonseong11/exact-spec.git ~/exact-spec
 
 # Claude Code
-claude plugin marketplace add ~/figma-lossless
-claude plugin install figma-lossless@figma-lossless-dev
+claude plugin marketplace add ~/exact-spec
+claude plugin install exact-spec@exact-spec
 
 # Codex
-codex plugin marketplace add ~/figma-lossless
-codex plugin add figma-lossless@figma-lossless-dev
+codex plugin marketplace add ~/exact-spec
+codex plugin add exact-spec@exact-spec
 ```
 
 Codex 는 플러그인 훅을 처음 한 번 세션 안에서 `/hooks` 로 신뢰해야 합니다. 추출 모드에서는 훅이 아무것도 하지 않으므로 검증 모드를 풀 때 해도 됩니다.
 
 ```bash
 claude plugin list | grep figma          # 목록에 보이면 등록 완료
-cd ~/figma-lossless && git pull && claude plugin update figma-lossless    # 갱신
-claude plugin uninstall figma-lossless                                    # 제거
+cd ~/exact-spec && git pull && claude plugin update exact-spec    # 갱신
+claude plugin uninstall exact-spec                                    # 제거
 ```
 
-Python 3.9+ 가 필요합니다. Pillow 는 처음 실행할 때 격리된 가상환경(`~/.cache/figma-lossless/`, `FIGMA_LOSSLESS_CACHE_DIR` 로 변경, `FIGMA_LOSSLESS_NO_BOOTSTRAP=1` 로 자동 생성 금지)에 자동 설치됩니다. Node.js 와 Playwright(검증할 **대상 저장소**에 설치)는 검증 모드의 캡처 단계에만 필요합니다.
+Python 3.9+ 가 필요합니다. Pillow 는 처음 실행할 때 격리된 가상환경(`~/.cache/exact-spec/`, `EXACT_SPEC_CACHE_DIR` 로 변경, `EXACT_SPEC_NO_BOOTSTRAP=1` 로 자동 생성 금지)에 자동 설치됩니다. Node.js 와 Playwright(검증할 **대상 저장소**에 설치)는 검증 모드의 캡처 단계에만 필요합니다.
 
 ### 2. Figma 토큰
 
@@ -73,14 +73,14 @@ export FIGMA_TOKEN=figd_xxxxxxxxxxxx
 에이전트에게 한 줄이면 됩니다.
 
 ```text
-/verify-design 이 Figma 화면의 구현 사양을 뽑아줘: <Figma URL>
+/exact-spec 이 Figma 화면의 구현 사양을 뽑아줘: <Figma URL>
 ```
 
 직접 치려면 세 명령입니다. URL 의 `node-id=22137-49538` 은 `22137:49538` 로 바꿉니다.
 
 ```bash
 export PYTHONPATH=src            # 저장소에서 직접 실행할 때만
-H="python3 -m figma_lossless"
+H="python3 -m exact_spec"
 
 $H collect --file-key <file key> --node-ids "22137:49538,22137:49564" \
    --output evidence --include-images        # exit 0 = 빠짐없이 받았다는 증명
@@ -103,12 +103,12 @@ $H export-design --bundle bundle --output spec.md \
 
 ```bash
 $H mode                       # 지금 모드와 출처 확인
-$H mode --set verify          # 이 디렉터리 트리에서 잠금 해제 (.figma-lossless/mode.json 생성)
-FIGMA_LOSSLESS_MODE=verify …  # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
+$H mode --set verify          # 이 디렉터리 트리에서 잠금 해제 (.exact-spec/mode.json 생성)
+EXACT_SPEC_MODE=verify …  # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
 $H mode --clear               # 파일 삭제 → 다시 잠금
 ```
 
-`$H` 는 위 5분 시작의 `python3 -m figma_lossless` 입니다. 플러그인으로 설치했다면 `python3 <플러그인 경로>/skills/verify-design/scripts/run_harness.py mode …` 이고, 에이전트에게 "검증 모드 풀어줘" 라고 해도 됩니다. 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 쓰므로 프로젝트 루트에서 한 번 풀면 하위 디렉터리에도 적용됩니다. 잘못된 값은 무시하고 다음 출처로 넘어가므로(환경변수 → 파일 → 기본 잠금) 오타만으로 검증이 풀리지는 않습니다.
+`$H` 는 위 5분 시작의 `python3 -m exact_spec` 입니다. 플러그인으로 설치했다면 `python3 <플러그인 경로>/skills/exact-spec/scripts/run_harness.py mode …` 이고, 에이전트에게 "검증 모드 풀어줘" 라고 해도 됩니다. 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 쓰므로 프로젝트 루트에서 한 번 풀면 하위 디렉터리에도 적용됩니다. 잘못된 값은 무시하고 다음 출처로 넘어가므로(환경변수 → 파일 → 기본 잠금) 오타만으로 검증이 풀리지는 않습니다.
 
 잠긴 상태에서 `validate` 나 캡처 어댑터를 실행하면 리포트·스크린샷 같은 산출물을 만들기 전에 안내와 함께 거부됩니다. 풀면 두 가지가 바뀝니다.
 
@@ -118,7 +118,7 @@ $H mode --clear               # 파일 삭제 → 다시 잠금
 에이전트에게는 이렇게 말합니다.
 
 ```text
-/verify-design 이 Figma 화면을 우리 구현과 대조 검증해줘: <Figma URL>
+/exact-spec 이 Figma 화면을 우리 구현과 대조 검증해줘: <Figma URL>
 구현: <리포/브랜치>, dev 서버: <실행 명령>, 화면별 경로: /account?locale=ko|en
 ```
 
@@ -137,7 +137,7 @@ $H mode --clear               # 파일 삭제 → 다시 잠금
 | 문서 | 언제 읽나 |
 |---|---|
 | [검증 모드](./docs/verification.md) | 게이트·절차·설정·훅·설계 근거 전부 |
-| [스킬 사용법](./skills/verify-design/SKILL.md) | 에이전트가 이 도구를 어떤 순서로 쓰는지 |
+| [스킬 사용법](./skills/exact-spec/SKILL.md) | 에이전트가 이 도구를 어떤 순서로 쓰는지 |
 | [아키텍처](./docs/architecture.md) | 수집·컴파일·판정이 어떻게 나뉘어 있는지 |
 | [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |
 | [예제 계약](./examples/sign-in/) | 계약 파일 4종의 실제 모양 |

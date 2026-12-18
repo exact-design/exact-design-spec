@@ -18,8 +18,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.util import write_json
-from figma_lossless.validators import (
+from exact_spec.util import write_json
+from exact_spec.validators import (
     DEFAULT_CONFIG,
     GateValidator,
     ValidateOptions,

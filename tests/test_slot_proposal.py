@@ -9,13 +9,13 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.cli import main
+from exact_spec.cli import main
 
 # These tests drive verification commands, which the CLI locks in the
-# default extract mode (see figma_lossless.mode). Unlock for this process.
-os.environ.setdefault("FIGMA_LOSSLESS_MODE", "verify")
-from figma_lossless.slot_proposal import propose_slots
-from figma_lossless.util import read_json, write_json
+# default extract mode (see exact_spec.mode). Unlock for this process.
+os.environ.setdefault("EXACT_SPEC_MODE", "verify")
+from exact_spec.slot_proposal import propose_slots
+from exact_spec.util import read_json, write_json
 
 
 LOCALES = ("ko", "en", "ja", "zh")

@@ -1,14 +1,14 @@
 {
-  "name": "figma-lossless-dev",
-  "description": "Development marketplace for the Figma Lossless",
+  "name": "exact-spec",
+  "description": "Marketplace for Exact Spec for Figma",
   "owner": {
     "name": "joonseong11"
   },
   "plugins": [
     {
-      "name": "figma-lossless",
-      "description": "Collect Figma REST evidence losslessly, compile it into a verifiable design contract, and gate UI implementations against that contract.",
-      "version": "0.7.1",
+      "name": "exact-spec",
+      "description": "Collect a pinned Figma file version, compile it with per-property accounting, and export an implementation spec (spec.md) and copy.json that nothing was silently dropped from.",
+      "version": "1.0.0",
       "source": "./"
     }
   ]

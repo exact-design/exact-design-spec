@@ -517,7 +517,7 @@ class FigmaCollector:
 
         per_node: dict[str, Any] = {}
         failures: list[dict[str, str]] = []
-        image_headers = {"User-Agent": "figma-lossless/0.6"}
+        image_headers = {"User-Agent": "exact-spec/0.6"}
         for node_id in collected_ids:
             image_url = images.get(node_id)
             if not image_url:

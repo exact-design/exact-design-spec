@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Run the packaged harness from either a source checkout or plugin cache.
 
-An installed plugin runs under whatever ``python3`` is on PATH, which almost
-never carries the harness dependencies. When they are missing this launcher
-provisions a cached virtual environment once and re-executes itself with that
-interpreter, so the plugin works without asking the user to install anything.
+The extract commands (collect, compile, export-design, export-copy, mode)
+use only the standard library and run on whatever ``python3`` is on PATH.
+Only the experimental verify-mode commands need Pillow; when it is missing,
+this launcher provisions a cached virtual environment once for those commands
+and re-executes itself with that interpreter.
 """
 
 from __future__ import annotations
@@ -19,18 +20,20 @@ from pathlib import Path
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_ROOT = PLUGIN_ROOT / "src"
 
-# Keep in sync with `project.dependencies` in pyproject.toml. The launcher can
-# be executed from a plugin cache without a TOML parser available on Python
-# 3.9/3.10, so the list is duplicated here and asserted by the test suite.
+# Keep in sync with the `verify` extra in `project.optional-dependencies` of
+# pyproject.toml. The launcher can be executed from a plugin cache without a
+# TOML parser available on Python 3.9/3.10, so the list is duplicated here and
+# asserted by the test suite.
 HARNESS_DEPENDENCIES = ("Pillow>=10,<13",)
 
-BOOTSTRAP_MARKER = "FIGMA_LOSSLESS_BOOTSTRAPPED"
-DISABLE_BOOTSTRAP = "FIGMA_LOSSLESS_NO_BOOTSTRAP"
-CACHE_OVERRIDE = "FIGMA_LOSSLESS_CACHE_DIR"
+BOOTSTRAP_MARKER = "EXACT_SPEC_BOOTSTRAPPED"
+DISABLE_BOOTSTRAP = "EXACT_SPEC_NO_BOOTSTRAP"
+CACHE_OVERRIDE = "EXACT_SPEC_CACHE_DIR"
 
 MANUAL_INSTALL_HINT = (
-    "error: Pillow is required. Install this plugin package into an "
-    "isolated Python environment before running the harness."
+    "error: Pillow is required for verify-mode commands. Install this plugin "
+    "package with its `verify` extra into an isolated Python environment "
+    "before running them."
 )
 
 
@@ -40,7 +43,7 @@ def _cache_root() -> Path:
         return Path(override)
     xdg = os.environ.get("XDG_CACHE_HOME")
     base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "figma-lossless"
+    return base / "exact-spec"
 
 
 def _venv_dir() -> Path:
@@ -63,7 +66,7 @@ def _ensure_environment():
     """Return an interpreter that satisfies the harness dependencies, or None."""
     venv = _venv_dir()
     python = _venv_python(venv)
-    stamp = venv / ".figma-lossless-deps"
+    stamp = venv / ".exact-spec-deps"
     fingerprint = _dependency_fingerprint()
 
     if python.exists() and stamp.is_file():
@@ -75,14 +78,14 @@ def _ensure_environment():
             return python
 
     print(
-        "figma-lossless: preparing an isolated Python environment at "
+        "exact-spec: preparing an isolated Python environment at "
         f"{venv} (first run only)",
         file=sys.stderr,
     )
     try:
         venv.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        print(f"figma-lossless: cannot create {venv.parent}: {error}", file=sys.stderr)
+        print(f"exact-spec: cannot create {venv.parent}: {error}", file=sys.stderr)
         return None
 
     if not python.exists():
@@ -91,7 +94,7 @@ def _ensure_environment():
         )
         if created.returncode != 0 or not python.exists():
             print(
-                "figma-lossless: failed to create a virtual environment. Ensure "
+                "exact-spec: failed to create a virtual environment. Ensure "
                 "the 'venv' module is available for this interpreter.",
                 file=sys.stderr,
             )
@@ -111,7 +114,7 @@ def _ensure_environment():
     )
     if installed.returncode != 0:
         print(
-            "figma-lossless: failed to install harness dependencies. Network "
+            "exact-spec: failed to install harness dependencies. Network "
             "access is required for this one-time setup.",
             file=sys.stderr,
         )
@@ -120,7 +123,7 @@ def _ensure_environment():
     try:
         stamp.write_text(fingerprint, encoding="utf-8")
     except OSError as error:
-        print(f"figma-lossless: cannot record {stamp}: {error}", file=sys.stderr)
+        print(f"exact-spec: cannot record {stamp}: {error}", file=sys.stderr)
         return None
     return python
 
@@ -145,15 +148,30 @@ def _bootstrap_and_rerun() -> int:
     return completed.returncode
 
 
+def _command(argv: list[str]) -> str | None:
+    for item in argv:
+        if not item.startswith("-"):
+            return item
+    return None
+
+
 def main() -> int:
     sys.path.insert(0, str(SOURCE_ROOT))
+    from exact_spec.mode import EXTRACT_COMMANDS
+
+    from exact_spec.cli import main as harness_main
+
+    argv = sys.argv[1:]
+    command = _command(argv)
+    if command is None or command in EXTRACT_COMMANDS:
+        # Standard library only: never provision an environment for these.
+        return harness_main(argv)
     try:
-        from figma_lossless.cli import main as harness_main
+        return harness_main(argv)
     except ModuleNotFoundError as error:
         if error.name != "PIL":
             raise
         return _bootstrap_and_rerun()
-    return harness_main(sys.argv[1:])
 
 
 if __name__ == "__main__":

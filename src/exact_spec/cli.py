@@ -32,15 +32,16 @@ from .slot_proposal import (
     DEFAULT_MAX_INVARIANCE_RATIO,
     propose_slots,
 )
-from .validators import GateValidator, ValidateOptions, create_snapshot_template
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="figma-lossless",
+        prog="exact-spec",
         description=(
-            "Collect Figma REST evidence losslessly, compile it into a "
-            "verifiable design contract, and block incomplete UI work."
+            "Exact Spec for Figma: collect Figma REST evidence pinned to one "
+            "file version, compile it with per-property accounting, and "
+            "export an implementation spec (collect, compile, export-design, "
+            "export-copy). Verify-mode commands are experimental and locked."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -220,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Show or change the operating mode. The harness ships in "
             "'extract' (collect/compile/export only); 'verify' unlocks "
-            "capture, gates and the enforcement hooks for this directory."
+            "capture and gates (experimental) for this directory."
         ),
     )
     mode_group = mode_parser.add_mutually_exclusive_group()
@@ -228,7 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "--clear",
         action="store_true",
-        help="Remove .figma-lossless/mode.json so the default (extract) applies.",
+        help="Remove .exact-spec/mode.json so the default (extract) applies.",
     )
     return parser
 
@@ -247,7 +248,7 @@ def _run(argv: list[str] | None = None) -> int:
 
     if args.command == "mode":
         # Always report the *effective* mode: a file write can be shadowed by
-        # FIGMA_LOSSLESS_MODE in this process, and saying "extract" while the
+        # EXACT_SPEC_MODE in this process, and saying "extract" while the
         # process is still in verify would be the lie this command exists to
         # prevent.
         if args.set_mode:
@@ -256,7 +257,7 @@ def _run(argv: list[str] | None = None) -> int:
             if mode != args.set_mode:
                 print(
                     f"warning: wrote {args.set_mode!r} to {path} but "
-                    f"FIGMA_LOSSLESS_MODE={os.environ.get('FIGMA_LOSSLESS_MODE')!r} "
+                    f"EXACT_SPEC_MODE={os.environ.get('EXACT_SPEC_MODE')!r} "
                     "overrides it in this process",
                     file=sys.stderr,
                 )
@@ -294,6 +295,10 @@ def _run(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "snapshot-template":
+        # Verify-only code needs Pillow; import it here so extract commands
+        # run on a plain interpreter.
+        from .validators import create_snapshot_template
+
         snapshot = create_snapshot_template(
             args.bundle,
             args.output,
@@ -347,6 +352,8 @@ def _run(argv: list[str] | None = None) -> int:
         return 0 if manifest["complete"] and images_ok else 2
 
     if args.command == "validate":
+        from .validators import GateValidator, ValidateOptions
+
         validator = GateValidator(
             ValidateOptions(
                 bundle_dir=args.bundle,

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from figma_lossless.collector import (
+from exact_spec.collector import (
     CollectOptions,
     CollectorError,
     FigmaCollector,
@@ -14,7 +14,7 @@ from figma_lossless.collector import (
     _parse_token_file,
     resolve_token,
 )
-from figma_lossless.util import read_json, sha256_file, write_json
+from exact_spec.util import read_json, sha256_file, write_json
 
 
 def file_body(version: str, name: str = "Demo File") -> bytes:

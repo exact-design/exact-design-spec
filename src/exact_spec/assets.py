@@ -123,7 +123,7 @@ def _download_asset(
     _validate_asset_url(source_url)
     request = urllib.request.Request(
         source_url,
-        headers={"User-Agent": "figma-lossless/0.6"},
+        headers={"User-Agent": "exact-spec/0.6"},
     )
     opener = urllib.request.build_opener(_FigmaOnlyRedirectHandler())
     chunks = []

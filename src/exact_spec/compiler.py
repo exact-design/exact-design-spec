@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from PIL import Image
 
 from .data_contract import (
     validate_data_contract,
@@ -21,6 +20,7 @@ from .util import (
     normalize_number,
     numeric,
     read_json,
+    read_png_size,
     resolve_within,
     safe_slug,
     sha256_file,
@@ -59,7 +59,6 @@ CLASS_NAME_PATTERN = re.compile(r'className="([^"]*)"')
 COPY_ATTRIBUTES = ("placeholder", "alt", "aria-label", "title", "value")
 MAX_RAW_RESPONSE_BYTES = 64 * 1024 * 1024
 MAX_SCREENSHOT_BASE64_CHARS = 32 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = 25_000_000
 
 # Canonical (Figma REST) node properties this compiler reads to build the IR.
 COMPILED_KEYS = frozenset(
@@ -705,8 +704,8 @@ class DesignCompiler:
 
         viewport = {"width": None, "height": None}
         if screenshot_output.exists() and screenshot_output.stat().st_size:
-            with Image.open(screenshot_output) as image:
-                viewport = {"width": image.width, "height": image.height}
+            width, height = read_png_size(screenshot_output)
+            viewport = {"width": width, "height": height}
 
         class_by_node = self._parse_node_classes(reference)
         elements = self._compile_elements(

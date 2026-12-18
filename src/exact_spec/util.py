@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import struct
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -69,3 +71,36 @@ def resolve_within(root: Path, value: str | Path, *, label: str = "path") -> Pat
     except ValueError as error:
         raise ValueError(f"{label} escapes {root}: {value}") from error
     return resolved
+
+
+MAX_IMAGE_PIXELS = 25_000_000
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def read_png_size(path: Path | str) -> tuple[int, int]:
+    """Return ``(width, height)`` of a PNG from its IHDR chunk, stdlib only.
+
+    The extract path must not need Pillow just to learn a screenshot's size.
+    Pixel guard, mirroring Pillow's decompression-bomb check this replaces:
+    more than ``MAX_IMAGE_PIXELS`` warns, more than twice that is refused.
+    """
+
+    with open(path, "rb") as handle:
+        head = handle.read(24)
+    if len(head) < 24 or head[:8] != _PNG_SIGNATURE or head[12:16] != b"IHDR":
+        raise ValueError(f"{path}: not a PNG image (no IHDR chunk)")
+    width, height = struct.unpack(">II", head[16:24])
+    pixels = width * height
+    if pixels > 2 * MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"{path}: image is {width}x{height} ({pixels} pixels), above the "
+            f"{2 * MAX_IMAGE_PIXELS}-pixel limit"
+        )
+    if pixels > MAX_IMAGE_PIXELS:
+        warnings.warn(
+            f"{path}: image is {width}x{height} ({pixels} pixels), above "
+            f"{MAX_IMAGE_PIXELS}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return width, height
