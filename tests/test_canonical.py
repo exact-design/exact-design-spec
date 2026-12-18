@@ -787,6 +787,8 @@ class CanonicalCompileTest(unittest.TestCase):
         screen = read_json(self.bundle / manifest["screens"][0]["compiledPath"])
         self.assertEqual(screen["evidenceSource"], "figma-mcp+figma-rest")
         self.assertTrue(screen["referenceScreenshot"])
+        # Read from the PNG header by the stdlib reader (no Pillow on this path).
+        self.assertEqual(screen["viewport"], {"width": 1, "height": 1})
         element = next(
             item for item in screen["elements"] if item["nodeId"] == "1:2"
         )

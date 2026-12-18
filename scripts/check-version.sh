@@ -48,6 +48,7 @@ values = {
     ".claude-plugin/plugin.json": claude_plugin["version"],
     ".claude-plugin/marketplace.json": entries[0]["version"],
     ".codex-plugin/plugin.json": codex_plugin["version"],
+    "src/exact_spec/__init__.py": one(r'^__version__ = "([^"]+)"$', read("src/exact_spec/__init__.py"), "__version__"),
     "README.md": one(r'img\.shields\.io/badge/version-([0-9][^-"]*)-', read("README.md"), "README version badge"),
     "CHANGELOG.md": changelog_version(read("CHANGELOG.md")),
 }
