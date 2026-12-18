@@ -12,7 +12,7 @@ from .assets import vendor_assets
 from .collector import CollectOptions, FigmaCollector
 from .compiler import CompileOptions, DesignCompiler
 from .copy_export import export_copy
-from .design_export import FORMATS, export_design
+from .design_export import FORMATS, AccountingViolationsError, export_design
 from .mode import (
     MODES,
     clear_mode,
@@ -201,6 +201,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Comma-separated layer names to leave out of the spec along with "
             'everything inside them, e.g. "Status Bar,Home Indicator".'
+        ),
+    )
+    export_design_parser.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help=(
+            "Export even when accounting violations exist (properties the "
+            "compiler could not classify). The violations are listed in the "
+            "spec. Without this flag such a bundle is refused (exit 2)."
         ),
     )
     export_design_parser.add_argument(
@@ -438,6 +447,7 @@ def _run(argv: list[str] | None = None) -> int:
                 if args.screens
                 else None
             ),
+            allow_incomplete=args.allow_incomplete,
         )
         print(json.dumps(result, ensure_ascii=False))
         return 0
@@ -460,6 +470,9 @@ def _run(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     try:
         return _run(argv)
+    except AccountingViolationsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

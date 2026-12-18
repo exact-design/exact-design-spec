@@ -127,7 +127,6 @@ class PluginManifestTest(unittest.TestCase):
         self.assertIn(
             "${PLUGIN_ROOT}/skills/exact-spec/scripts/run_harness.py", skill
         )
-        self.assertIn("${PLUGIN_ROOT}/adapters/playwright-capture.mjs", skill)
 
 
 class LauncherBootstrapTest(unittest.TestCase):

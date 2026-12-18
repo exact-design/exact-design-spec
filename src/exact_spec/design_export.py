@@ -61,6 +61,83 @@ def _is_noise(key: str, value: Any) -> bool:
     return False
 
 
+class AccountingViolationsError(ValueError):
+    """The bundle holds properties the compiler could not classify at all."""
+
+    def __init__(self, violations: list[dict[str, Any]]) -> None:
+        self.violations = violations
+        shown = "; ".join(
+            f'{item.get("screenNodeId")}/{item.get("nodeId")} '
+            f'{item.get("key")}: {item.get("reason")}'
+            for item in violations[:10]
+        )
+        more = (
+            f" (and {len(violations) - 10} more)" if len(violations) > 10 else ""
+        )
+        super().__init__(
+            f"refusing to export: {len(violations)} accounting violation(s) "
+            "mean Figma returned properties the compiler could not classify, "
+            "so the spec would silently omit them. Resolve them, or pass "
+            f"--allow-incomplete to export anyway and list them in the spec. "
+            f"{shown}{more}"
+        )
+
+
+def _accounting(screen: dict[str, Any]) -> dict[str, Any] | None:
+    accounting = screen.get("propertyAccounting")
+    return accounting if isinstance(accounting, dict) else None
+
+
+def _tagged(
+    screen: dict[str, Any], key: str, skip: set[str] | None = None
+) -> list[dict[str, Any]]:
+    accounting = _accounting(screen) or {}
+    return [
+        {"screenNodeId": screen.get("nodeId"), **item}
+        for item in accounting.get(key, [])
+        if isinstance(item, dict) and item.get("nodeId") not in (skip or set())
+    ]
+
+
+def _fidelity(
+    screens: list[dict[str, Any]], exclude_names: set[str]
+) -> dict[str, Any]:
+    """Count what the compiler did with every property, for the spec header.
+
+    Entries inside a subtree the caller excluded are not part of the spec, so
+    they are not counted as gaps in it. Violations are always counted: a
+    property nobody could classify is a defect in the evidence regardless of
+    where it sits.
+    """
+
+    accounted = [screen for screen in screens if _accounting(screen)]
+    compiled: set[str] = set()
+    opaque: set[str] = set()
+    nodes = 0
+    unsupported: list[dict[str, Any]] = []
+    violations: list[dict[str, Any]] = []
+    unverified: list[dict[str, Any]] = []
+    for screen in accounted:
+        accounting = _accounting(screen) or {}
+        skip = _excluded_nodes(screen, exclude_names)
+        nodes += int(accounting.get("nodes") or 0)
+        compiled.update(accounting.get("compiled", []))
+        opaque.update(accounting.get("preservedOpaque", []))
+        unsupported.extend(_tagged(screen, "unsupported", skip))
+        violations.extend(_tagged(screen, "violations"))
+        unverified.extend(_tagged(screen, "unverifiedImageFills", skip))
+    return {
+        "accounted": len(accounted) == len(screens) and bool(screens),
+        "screensWithoutAccounting": len(screens) - len(accounted),
+        "nodes": nodes,
+        "compiledProperties": len(compiled),
+        "notCompiled": unsupported,
+        "preservedOpaqueProperties": len(opaque),
+        "accountingViolations": violations,
+        "imageFillsNotDownloaded": unverified,
+    }
+
+
 def export_design(
     bundle_dir: Path,
     output_path: Path,
@@ -69,8 +146,14 @@ def export_design(
     screen_ids: list[str] | None = None,
     all_properties: bool = False,
     exclude_names: list[str] | None = None,
+    allow_incomplete: bool = False,
 ) -> dict[str, Any]:
-    """Write one self-contained design spec for a whole bundle, or some screens."""
+    """Write one self-contained design spec for a whole bundle, or some screens.
+
+    Refuses when the bundle has accounting violations (properties Figma
+    returned that the compiler could not classify) unless ``allow_incomplete``
+    is set, in which case the violations are listed in the spec.
+    """
 
     if format not in FORMATS:
         raise ValueError(f"Unsupported export format: {format!r}")
@@ -97,22 +180,34 @@ def export_design(
             "These screens are not in the bundle: " + ", ".join(missing)
         )
 
+    excluded_names = set(exclude_names or [])
+    fidelity = _fidelity(screens, excluded_names)
+    if fidelity["accountingViolations"] and not allow_incomplete:
+        raise AccountingViolationsError(fidelity["accountingViolations"])
+
     output_path = output_path.resolve()
     if format == "json":
-        write_json(output_path, _json_document(manifest, screens))
+        write_json(output_path, _json_document(manifest, screens, fidelity))
     else:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             _markdown_document(
                 manifest,
                 screens,
+                fidelity,
                 all_properties=all_properties,
-                exclude_names=set(exclude_names or []),
+                exclude_names=excluded_names,
             ),
             encoding="utf-8",
         )
 
     return {
+        "fidelity": {
+            "compiledProperties": fidelity["compiledProperties"],
+            "notCompiled": len(fidelity["notCompiled"]),
+            "preservedOpaqueProperties": fidelity["preservedOpaqueProperties"],
+            "accountingViolations": len(fidelity["accountingViolations"]),
+        },
         "screens": len(screens),
         "elements": sum(
             len(screen.get("elements", [])) for screen in screens
@@ -210,6 +305,10 @@ def _style_lines(
     return lines
 
 
+def _gap_line(kind: str, item: dict[str, Any]) -> str:
+    return f'⚠ {kind}: {item.get("key")} — {item.get("reason")}; see evidence'
+
+
 def _element_block(
     element: dict[str, Any],
     children: dict[Any, list[dict[str, Any]]],
@@ -218,6 +317,7 @@ def _element_block(
     *,
     all_properties: bool,
     excluded: set[str],
+    gaps: dict[str, list[str]],
 ) -> list[str]:
     pad = "  " * depth
     name = element.get("name") or "(unnamed)"
@@ -230,6 +330,11 @@ def _element_block(
         # cannot honour that.
         header += " · **hidden in the design — must not render**"
     lines = [header]
+
+    # Values the compiler knew about but could not express. Stated on the
+    # node, because a spec that stays silent about a gradient it could not
+    # compile tells the implementer there was none.
+    lines.extend(f"{pad}  - {line}" for line in gaps.get(element["nodeId"], []))
 
     for text in copy.get(element["nodeId"], []):
         prop = text.get("property", "textContent")
@@ -249,6 +354,7 @@ def _element_block(
                 child, children, copy, depth + 1,
                 all_properties=all_properties,
                 excluded=excluded,
+                gaps=gaps,
             )
         )
     return lines
@@ -298,6 +404,10 @@ def _screen_section(
 ) -> list[str]:
     name = screen.get("name") or "(unnamed screen)"
     lines = [f'## {name}  `{screen.get("nodeId")}`', ""]
+    evidence = screen.get("canonicalEvidence")
+    if isinstance(evidence, dict) and evidence.get("path"):
+        lines.append(f'Raw evidence: `{evidence["path"]}`')
+        lines.append("")
 
     viewport = screen.get("viewport")
     if isinstance(viewport, dict) and (
@@ -313,6 +423,28 @@ def _screen_section(
     copy = _copy_by_node(screen)
     excluded = _excluded_nodes(screen, exclude_names)
     roots = [root for root in roots if root["nodeId"] not in excluded]
+    gaps: dict[str, list[str]] = {}
+    for kind, key in (
+        ("Not compiled", "unsupported"),
+        ("Accounting violation", "violations"),
+        ("Image fill not downloaded", "unverifiedImageFills"),
+    ):
+        for item in _tagged(screen, key, excluded):
+            if key == "unverifiedImageFills":
+                item = {
+                    **item,
+                    "key": "fills",
+                    "reason": f'IMAGE fill (imageRef {item.get("imageRef")}) '
+                    "was not fetched",
+                }
+            gaps.setdefault(str(item.get("nodeId")), []).append(
+                _gap_line(kind, item)
+            )
+    rendered = {
+        element["nodeId"]
+        for element in screen.get("elements", [])
+        if isinstance(element, dict) and element.get("nodeId")
+    }
     if roots:
         for root in roots:
             lines.extend(
@@ -320,9 +452,20 @@ def _screen_section(
                     root, children, copy, 0,
                     all_properties=all_properties,
                     excluded=excluded,
+                    gaps=gaps,
                 )
             )
         lines.append("")
+        stray = [
+            line
+            for node_id, node_lines in sorted(gaps.items())
+            if node_id not in rendered
+            for line in node_lines
+        ]
+        if stray:
+            lines.append("Gaps on nodes that are not in the element tree above:")
+            lines.extend(f"- {line}" for line in stray)
+            lines.append("")
     else:
         lines.append("_This screen compiled no elements._")
         lines.append("")
@@ -341,9 +484,72 @@ def _screen_section(
     return lines
 
 
+def _fidelity_section(fidelity: dict[str, Any]) -> list[str]:
+    lines = ["## Fidelity", ""]
+    if not fidelity["accounted"]:
+        lines.append(
+            "This bundle has no per-property accounting for "
+            f'{fidelity["screensWithoutAccounting"]} screen(s) (MCP evidence '
+            "only), so this document cannot say what was left uncompiled. "
+            "Compile from REST evidence for a complete account."
+        )
+        lines.append("")
+        return lines
+    not_compiled = fidelity["notCompiled"]
+    violations = fidelity["accountingViolations"]
+    images = fidelity["imageFillsNotDownloaded"]
+    lines.append(
+        f'- Compiled: {fidelity["compiledProperties"]} property kinds across '
+        f'{fidelity["nodes"]} nodes; values below are exact.'
+    )
+    lines.append(
+        f"- Not compiled: {len(not_compiled)}"
+        + (
+            " — each is marked `⚠ Not compiled` on its node; implement it "
+            "from the raw evidence."
+            if not_compiled
+            else ""
+        )
+    )
+    lines.append(
+        f'- Preserved opaque: {fidelity["preservedOpaqueProperties"]} property '
+        "kinds kept verbatim in the evidence (no visual contract)."
+    )
+    lines.append(
+        f"- Accounting violations: {len(violations)}"
+        + (
+            " — **this spec is incomplete**; each is marked "
+            "`⚠ Accounting violation` on its node."
+            if violations
+            else ""
+        )
+    )
+    if images:
+        lines.append(
+            f"- Image fills not downloaded: {len(images)} — marked on their nodes."
+        )
+    lines.append("")
+    if violations:
+        lines.append("Accounting violations:")
+        for item in violations:
+            lines.append(
+                f'- `{item.get("nodeId")}` {item.get("key")}: {item.get("reason")}'
+            )
+        lines.append("")
+    if not_compiled:
+        lines.append("Not compiled:")
+        for item in not_compiled:
+            lines.append(
+                f'- `{item.get("nodeId")}` {item.get("key")}: {item.get("reason")}'
+            )
+        lines.append("")
+    return lines
+
+
 def _markdown_document(
     manifest: dict[str, Any],
     screens: list[dict[str, Any]],
+    fidelity: dict[str, Any],
     *,
     all_properties: bool = False,
     exclude_names: set[str] | None = None,
@@ -360,6 +566,7 @@ def _markdown_document(
         f"Screens: {len(screens)}",
         "",
     ]
+    lines.extend(_fidelity_section(fidelity))
     if exclude_names:
         lines.append(
             "Excluded from this spec: "
@@ -395,7 +602,9 @@ def _markdown_document(
 
 
 def _json_document(
-    manifest: dict[str, Any], screens: list[dict[str, Any]]
+    manifest: dict[str, Any],
+    screens: list[dict[str, Any]],
+    fidelity: dict[str, Any],
 ) -> dict[str, Any]:
     """The same content, for an agent that would rather parse than read."""
 
@@ -439,5 +648,6 @@ def _json_document(
     return {
         "schemaVersion": "1.0",
         "featureId": manifest.get("featureId"),
+        "fidelity": fidelity,
         "screens": exported,
     }
