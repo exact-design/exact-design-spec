@@ -3,6 +3,58 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르고,
 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [1.0.0] — 2026-12-18
+
+제품 이름을 **Exact Spec for Figma** 로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
+
+### 변경 (호환성 깨짐)
+
+- **이름 변경.** 플러그인·마켓플레이스 `exact-spec`(설치 id `exact-spec@exact-spec`), 표시 이름 "Exact Spec for Figma",
+  파이썬 배포 이름 `exact-spec`, import 패키지 `exact_spec`(`src/figma_lossless` → `src/exact_spec`), 콘솔 스크립트
+  `exact-spec`, `python -m exact_spec`. 스킬은 `skills/verify-design` → `skills/exact-spec`(호출은 `/exact-spec`).
+  Figma 의 브랜드 지침이 제품 이름 안의 "Figma"/"Fig" 를 금지해, "for Figma" 는 설명어로만 둡니다.
+- **환경변수** `FIGMA_LOSSLESS_*` → `EXACT_SPEC_*`(`MODE`, `CACHE_DIR`, `NO_BOOTSTRAP`). **모드 디렉터리**
+  `.figma-lossless/` → `.exact-spec/`, **캐시** `~/.cache/figma-lossless` → `~/.cache/exact-spec`.
+  Figma 자격증명 이름(`~/.figma-token`, `FIGMA_TOKEN`)은 그대로입니다. 호환 shim 은 없습니다.
+- **강제 훅을 모두 제거했습니다**(`hooks/` 와 훅 테스트, 매니페스트·문서·스킬의 훅 언급). 세션 종료 차단,
+  게이트 허용치 편집 승인 요구, `harness_hook.py pause/reset/scope` 가 사라집니다. 내부 A/B 실험에서 강제가
+  비용을 대략 두 배로 늘렸는데도 일반 리뷰가 놓치던 제품 결함을 더 잡아내지는 못했기 때문입니다. 구현은 태그
+  `v0.7.1` 에 남아 있습니다.
+- **검증 모드는 잠긴 실험 기능입니다.** 모드 잠금(`mode.py`)·`validate`·캡처 어댑터·`propose-*` 는 그대로이고
+  문서에 "experimental" 로 표시했습니다. 훅이 없으므로 `mode --set verify` 는 더 이상 훅을 켜지 않습니다.
+- **Pillow 는 선택 의존성입니다.** 추출 경로는 표준 라이브러리만 씁니다. 검증 모드용 `verify` extra
+  (`pip install "exact-spec[verify] @ git+https://github.com/joonseong11/exact-spec"`)로 옮겼습니다.
+  플러그인 런처(`run_harness.py`)는 검증 명령에서만 격리 가상환경을 만들고, 추출 명령은 일반 `python3` 로 돕니다.
+- **`export-design` 은 회계 위반이 있으면 `exit 2` 로 거부합니다.** 위반을 spec 에 나열하고 내보내려면
+  `--allow-incomplete` 를 줍니다(수정 A).
+- 저장소 주소는 `https://github.com/joonseong11/exact-spec` 입니다(이전 주소는 GitHub 가 리다이렉트합니다).
+
+### 수정
+
+- **A. spec.md 가 컴파일하지 못한 값을 조용히 빼던 문제.** `propertyAccounting.unsupported` 에 기록되던
+  알려졌지만 표현하지 못한 값(`GRADIENT_RADIAL` fill, `blendMode` 등)을 노드마다 `⚠ Not compiled` 줄로
+  표시하고, 문서 머리에 Fidelity 요약(Compiled / Not compiled / Preserved opaque / Accounting violations 개수)을
+  넣었습니다. 내려받지 않은 이미지 fill 도 같은 방식으로 표시합니다. JSON 내보내기에도 `fidelity` 가 들어갑니다.
+- **B. 생성된 증거가 실수로 커밋되던 문제.** `collect` 는 출력 디렉터리에, `compile` 은 번들 디렉터리에 `*` 만 적은
+  `.gitignore` 를 씁니다. 이미 있는 `.gitignore` 는 덮어쓰지 않습니다.
+- **C. README 빠른 시작이 zsh 에서 실패하던 문제.** `H="python3 -m …"; $H collect …` 는 zsh 가 단어 분리를 하지
+  않아 `command not found` 였습니다. 모든 문서에서 변수 확장에 기대는 예시를 없앴습니다.
+- **D. 응답 버전 미검증.** `collect` 가 요청에는 `version` 을 고정했지만 nodes 응답의 최상위 `version` 은 비교하지
+  않았습니다. 이제 다르면 그 노드를 실패로 처리하고(수집 불완전, exit 2), 응답에 필드가 없으면 실패가 아니라
+  manifest 에 알 수 없음(`responseVersion: null`, `versionUnconfirmedNodeIds`)으로 기록합니다.
+- **E. 추출 경로의 제3자 의존성.** `compiler.py` 가 스크린샷 크기를 읽으려고 Pillow 를 import 했습니다. 표준
+  라이브러리 PNG IHDR 리더로 바꿨고(2천5백만 픽셀 초과는 경고, 두 배 초과는 거부 — 기존 보호와 같은 기준),
+  Pillow 가 없는 프로세스에서 `compile` → `export-design` → `export-copy` 가 도는지 테스트합니다.
+- **F. 버전.** `exact_spec.__version__` 이 `0.1.0` 이었습니다. 모든 버전 선언을 `1.0.0` 으로 맞췄고,
+  `AGENTS.md`·`scripts/check-version.sh`·CI 버전 검사(PR #7)를 들여와 `__version__` 도 검사합니다.
+
+### 문서
+
+- `README.md` 는 영어, `README.ko.md` 는 한국어입니다. 한 줄 가치 제안, 3단계 빠른 시작, 터미널 경로, 결과물,
+  종료 코드, Fidelity 읽는 법, 알려진 한계를 먼저 두고 검증 모드는 한 단락으로 줄였습니다.
+- `docs/`, `SECURITY.md`, 스킬을 새 이름과 추출 중심으로 고쳤습니다. 스킬 설명과 Codex `interface`
+  (`shortDescription`·`longDescription`·`defaultPrompt`)·`agents/openai.yaml` 도 추출 중심으로 바꿨습니다.
+
 ## [0.7.1] — 2026-09-14
 
 ### 수정

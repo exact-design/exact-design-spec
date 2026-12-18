@@ -1,154 +1,150 @@
 # Exact Spec for Figma
 
+[한국어](./README.ko.md)
+
 <p align="center">
-  <strong>Figma 시안을 값 하나 잃지 않고 꺼내, 사람과 에이전트가 그대로 구현할 수 있는 문서로 만듭니다.</strong>
+  <strong>Turn a Figma frame into a spec an agent can implement exactly, with nothing silently dropped.</strong>
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.1-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-blue">
   <img alt="license" src="https://img.shields.io/badge/License-MIT-yellow.svg">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
-  <img alt="tests" src="https://img.shields.io/badge/tests-495%20run%20%C2%B7%201%20skipped-success">
 </p>
 
-**지원:** Claude Code · Codex (플러그인 하나) · 터미널 CLI
+Works as a plugin for Claude Code and Codex, and as a plain command-line tool. Python 3.9+ standard library only; no packages to install for the main path.
 
-## 무엇을 하나
+Formerly `figma-lossless`. 1.0 renamed everything and retired the enforcement hooks; see the [changelog](./CHANGELOG.md).
 
-에이전트에게 Figma 링크를 주고 "이대로 만들어 줘"라고 하면, 시안은 자연어로 요약되는 순간 뭉개집니다. `#F7F8F9`는 "연한 회색"이 되고, 8px 간격은 "약간의 여백"이 됩니다.
+"Figma" appears here only to say what the tool reads. This project is not made by or affiliated with Figma, Inc.
 
-이 도구는 Figma REST 원본을 **버전을 고정해 통째로** 받고, 속성을 하나하나 회계 처리해(분류 못 한 값은 `accountingViolations` 로 드러납니다) 사람이 읽을 수 있는 **사양 문서**로 펴냅니다. 여기까지가 **추출 모드**이고, 기본으로 열려 있습니다. Figma 토큰 하나면 됩니다.
+## Why
 
-구현이 그 사양대로 됐는지 기계로 판정하는 **검증 모드**(게이트 12개 + 세션을 붙잡는 강제 훅)도 있지만, **기본은 잠겨 있습니다.** 구현물과 dev 서버가 있고 판정을 원할 때 직접 풉니다.
+Hand an agent a Figma link and say "build this", and the design gets paraphrased: `#F7F8F9` becomes "light grey", an 8px gap becomes "some spacing". This tool reads the Figma REST data for the frames you name, pinned to one file version, accounts for every property Figma returned, and writes a document with the exact values. Anything it cannot turn into a value is listed as such, so a gradient it could not express is never mistaken for a gradient that did not exist.
 
-| | 추출 모드 (기본) | 검증 모드 (잠금) |
-|---|---|---|
-| 필요한 것 | Figma 토큰 | + 구현물, dev 서버, Playwright, 계약 파일 |
-| 명령 | `collect` · `compile` · `export-design` · `export-copy` | + `propose-*` · `vendor-assets` · 캡처 · `validate` |
-| 결과 | `evidence/` · `bundle/` · `spec.md` · `copy.json` | `gate-results.json` · `report.html` |
-| 강제 훅 | 없음 | 검증을 끝내기 전 세션 종료 차단 |
+## Quickstart
 
-**시안을 대충 참고만 하면 되는 작업이라면 이 도구는 과합니다.**
-
-## 5분 시작
-
-### 1. 설치
+**1. Install the plugin.**
 
 ```bash
-git clone https://github.com/joonseong11/exact-spec.git ~/exact-spec
-
 # Claude Code
-claude plugin marketplace add ~/exact-spec
+claude plugin marketplace add joonseong11/exact-spec
 claude plugin install exact-spec@exact-spec
 
 # Codex
-codex plugin marketplace add ~/exact-spec
+codex plugin marketplace add joonseong11/exact-spec
 codex plugin add exact-spec@exact-spec
 ```
 
-Codex 는 플러그인 훅을 처음 한 번 세션 안에서 `/hooks` 로 신뢰해야 합니다. 추출 모드에서는 훅이 아무것도 하지 않으므로 검증 모드를 풀 때 해도 됩니다.
+**2. Give it a Figma token.** Create a personal access token with only the `file_content:read` scope and put it in `~/.figma-token` (a bare token, `FIGMA_TOKEN=figd_...`, or `export FIGMA_TOKEN=figd_...`). A file that also holds other services' secrets, such as a whole `.env`, is refused rather than guessed at.
 
-```bash
-claude plugin list | grep figma          # 목록에 보이면 등록 완료
-cd ~/exact-spec && git pull && claude plugin update exact-spec    # 갱신
-claude plugin uninstall exact-spec                                    # 제거
-```
-
-Python 3.9+ 가 필요합니다. Pillow 는 처음 실행할 때 격리된 가상환경(`~/.cache/exact-spec/`, `EXACT_SPEC_CACHE_DIR` 로 변경, `EXACT_SPEC_NO_BOOTSTRAP=1` 로 자동 생성 금지)에 자동 설치됩니다. Node.js 와 Playwright(검증할 **대상 저장소**에 설치)는 검증 모드의 캡처 단계에만 필요합니다.
-
-### 2. Figma 토큰
-
-`~/.figma-token` 파일에 personal access token 을 넣습니다. 아래 세 형식 다 됩니다.
+**3. Ask the agent.**
 
 ```text
-figd_xxxxxxxxxxxx
-FIGMA_TOKEN=figd_xxxxxxxxxxxx
-export FIGMA_TOKEN=figd_xxxxxxxxxxxx
+/exact-spec Extract an implementation spec from this Figma frame: <Figma URL>
 ```
 
-다른 서비스의 시크릿이 섞인 파일(예: `.env` 전체)은 오전송을 막기 위해 거부합니다. 파일·노드·이미지 조회는 Figma 플랜과 무관합니다.
+The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
 
-### 3. 추출
+## Terminal
 
-에이전트에게 한 줄이면 됩니다.
-
-```text
-/exact-spec 이 Figma 화면의 구현 사양을 뽑아줘: <Figma URL>
-```
-
-직접 치려면 세 명령입니다. URL 의 `node-id=22137-49538` 은 `22137:49538` 로 바꿉니다.
+Install once from git (there is no PyPI or npm package):
 
 ```bash
-export PYTHONPATH=src            # 저장소에서 직접 실행할 때만
-H="python3 -m exact_spec"
-
-$H collect --file-key <file key> --node-ids "22137:49538,22137:49564" \
-   --output evidence --include-images        # exit 0 = 빠짐없이 받았다는 증명
-$H compile --rest-input evidence --output bundle --feature-id my-feature
-                                             # 출력의 accountingViolations 가 0 이어야 값이 안 뭉개진 것.
-                                             # 0 이 아니면 exit 0 이라도 멈추고 원인을 봅니다
-$H export-design --bundle bundle --output spec.md \
-   --exclude "Status Bar,Home Indicator"     # 기기 UI 제외
+pipx install git+https://github.com/joonseong11/exact-spec
+# or: uv tool install git+https://github.com/joonseong11/exact-spec
+# or run without installing, prefixing each command below with:
+#   uvx --from git+https://github.com/joonseong11/exact-spec
 ```
 
-`spec.md` 하나에 모든 화면의 구조·문구·치수·색·폰트가 Figma 의 부모/자식 순서 그대로 들어 있습니다. 시안에서 숨긴 레이어는 "must not render" 로 명시됩니다. 이 문서를 에이전트나 사람에게 주고 "이대로 만들어 주세요" 하면 됩니다. **나중에 검증을 돌릴 의무는 생기지 않습니다.**
-
-다국어 문구만 뽑아 카탈로그와 대조하려면 `$H export-copy --bundle bundle --output copy.json` 을 씁니다.
-
-종료 코드: `0` 성공 · `2` 수집 불완전(`collect`)·게이트 실패(`validate`) · `1` 입력 오류. `compile` 은 회계 위반이 있어도 `0` 으로 끝나므로 출력의 `accountingViolations` 를 봐야 합니다. 생성된 `evidence/`·`bundle/` 은 로컬 경로와 임시 URL 을 담으므로 Git 에 커밋하지 않습니다(`.gitignore` 에 있습니다).
-
-## 검증 모드 잠금 풀기
-
-구현이 시안대로 됐는지 판정하고 싶을 때만 풉니다.
+Then three commands. Turn the URL's `node-id=22137-49538` into `22137:49538`.
 
 ```bash
-$H mode                       # 지금 모드와 출처 확인
-$H mode --set verify          # 이 디렉터리 트리에서 잠금 해제 (.exact-spec/mode.json 생성)
-EXACT_SPEC_MODE=verify …  # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
-$H mode --clear               # 파일 삭제 → 다시 잠금
+exact-spec collect --file-key <file key> --node-ids "22137:49538,22137:49564" \
+  --output evidence --include-images
+exact-spec compile --rest-input evidence --output bundle --feature-id my-feature
+exact-spec export-design --bundle bundle --output spec.md \
+  --exclude "Status Bar,Home Indicator"
 ```
 
-`$H` 는 위 5분 시작의 `python3 -m exact_spec` 입니다. 플러그인으로 설치했다면 `python3 <플러그인 경로>/skills/exact-spec/scripts/run_harness.py mode …` 이고, 에이전트에게 "검증 모드 풀어줘" 라고 해도 됩니다. 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 쓰므로 프로젝트 루트에서 한 번 풀면 하위 디렉터리에도 적용됩니다. 잘못된 값은 무시하고 다음 출처로 넘어가므로(환경변수 → 파일 → 기본 잠금) 오타만으로 검증이 풀리지는 않습니다.
+From a source checkout, use `PYTHONPATH=src python3 -m exact_spec` in place of `exact-spec`. To pull just the copy for a catalog diff: `exact-spec export-copy --bundle bundle --output copy.json` (`--format csv` also works).
 
-잠긴 상태에서 `validate` 나 캡처 어댑터를 실행하면 리포트·스크린샷 같은 산출물을 만들기 전에 안내와 함께 거부됩니다. 풀면 두 가지가 바뀝니다.
+## What you get
 
-- 캡처·게이트 명령이 동작합니다. 실제로 렌더된 DOM 을 계약과 대조해 **12개 항목**으로 판정하고, 실패하면 `exit 2` 라 CI 머지 게이트로 그대로 씁니다. 아무것도 재지 않은 항목은 통과가 아니라 `NOT_EVALUATED` 이고 그 자체가 결함입니다.
-- Claude Code 강제 훅이 이 디렉터리에서 살아납니다. 검증을 끝내지 않고 세션을 나가는 것을 막고, 게이트 허용치를 느슨하게 하는 편집에는 사용자 승인을 요구합니다. 정당하게 멈춰야 할 때는 `harness_hook.py pause --reason "<사유>"` 로 선언합니다. **훅을 켜는 것은 파일입니다** — 명령 앞에 붙인 환경변수는 그 프로세스만 풀고, 훅은 Claude Code 를 띄운 환경만 봅니다. Codex 도 같은 훅을 실행합니다. 설치 후 Codex 세션에서 `/hooks` 를 한 번 실행해 플러그인 훅을 신뢰해야 켜집니다.
-
-에이전트에게는 이렇게 말합니다.
-
-```text
-/exact-spec 이 Figma 화면을 우리 구현과 대조 검증해줘: <Figma URL>
-구현: <리포/브랜치>, dev 서버: <실행 명령>, 화면별 경로: /account?locale=ko|en
-```
-
-절차·게이트 12개·설정·승인 편차·훅 동작·설계 근거는 **[검증 모드 문서](./docs/verification.md)** 에 있습니다.
-
-## 알려진 한계
-
-- **"진짜 API 에 연결됐다"는 증명이 아닙니다.** 데이터 자리 검사는 시안 예시 값을 베끼지 않았는지까지만 봅니다.
-- **로케일마다 형식이 바뀌는 데이터**(`1` / `1개`)는 고정 문구로 잘못 판정될 수 있어 사람이 계약에 직접 넣어야 합니다.
-- **동작은 사람이 쓴 E2E 가 검증합니다.** `flow` 게이트는 그 결과가 계약과 같은 것을 검사했는지만 확인합니다.
-- **시안에 없는 것은 추출할 수 없습니다.** 안 그린 상태, 반응형 의도, 로케일 규칙은 PRD 로 사람이 계약화합니다.
-- **픽셀 비교는 보조입니다.** 렌더러마다 글리프 배치가 달라 허용치 기반이고, 구조화된 값 비교가 주력입니다.
-
-## 문서
-
-| 문서 | 언제 읽나 |
+| File | What it is |
 |---|---|
-| [검증 모드](./docs/verification.md) | 게이트·절차·설정·훅·설계 근거 전부 |
-| [스킬 사용법](./skills/exact-spec/SKILL.md) | 에이전트가 이 도구를 어떤 순서로 쓰는지 |
-| [아키텍처](./docs/architecture.md) | 수집·컴파일·판정이 어떻게 나뉘어 있는지 |
-| [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |
-| [예제 계약](./examples/sign-in/) | 계약 파일 4종의 실제 모양 |
-| [변경 이력](./CHANGELOG.md) | 릴리스마다 무엇이 바뀌었는지 |
+| `evidence/` | Raw Figma REST responses with SHA-256 hashes, pinned to one file version, plus rendered PNGs. Proof that what was expected was collected. |
+| `bundle/` | The compiled Design IR and per-property accounting. Machine-shaped; input to the exports. |
+| `spec.md` | One readable document: element tree in Figma's parent/child order, exact copy on the node that shows it, geometry, color, type, effects, design tokens. Layers hidden in the design are marked "must not render". |
+| `copy.json` | Every string with its node id and screen, for diffing against i18n catalogs. |
 
-## 테스트
+`evidence/` and `bundle/` contain local paths and short-lived asset URLs. `collect` and `compile` write a `.gitignore` containing `*` into them (an existing one is left alone), so they do not get committed by accident.
+
+## Exit codes
+
+| Command | `0` | `2` | `1` |
+|---|---|---|---|
+| `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, or a node response reported a different file version than the one pinned | bad input |
+| `compile` | compiled; read `accountingViolations` in its output | | bad input |
+| `export-design` | spec written | refused: accounting violations exist and `--allow-incomplete` was not given | bad input |
+| `export-copy` | written | | bad input |
+
+`compile` exits `0` even with accounting violations, so look at its printed `accountingViolations`; `export-design` is the gate that refuses.
+
+## Reading the Fidelity summary
+
+`spec.md` opens with a Fidelity block:
+
+```text
+- Compiled: 30 property kinds across 3 nodes; values below are exact.
+- Not compiled: 3 — each is marked `⚠ Not compiled` on its node; implement it from the raw evidence.
+- Preserved opaque: 1 property kinds kept verbatim in the evidence (no visual contract).
+- Accounting violations: 0
+```
+
+- **Compiled** values are exact. Implement them as written.
+- **Not compiled** is a value Figma returned and the compiler knows about but cannot express yet (for example a `GRADIENT_RADIAL` fill or a non-default `blendMode`). Each one appears as a `⚠ Not compiled: ...` line on its node. Read the value from the raw evidence file named under the screen heading, or tell whoever owns the design that it is open. Do not treat the spec as complete while this count is above zero.
+- **Preserved opaque** properties carry no visual contract (for example `isFixed`); they are kept verbatim in the evidence, not lost.
+- **Accounting violations** are properties the compiler could not classify at all. `export-design` refuses to run until there are none. `--allow-incomplete` writes the spec anyway and lists each violation in it and on its node.
+
+Image fills that the REST path does not download are flagged the same way, because `assets` being empty does not mean the design has no images.
+
+## Known limits
+
+- The extract path is only as complete as the Figma data: states nobody drew, responsive intent and locale rules are not in the file. Settle them with a PRD or a person.
+- Some values are listed as `Not compiled` rather than expressed (radial and other non-linear gradients, non-default blend modes, vector fills). They are visible, not solved.
+- Image fills are detected but their image bytes are not fetched.
+- Variable (design token) names need the Figma MCP `get_variable_defs` output; the REST Variables API is Enterprise-only.
+- The MCP fallback (`compile --input`) extracts a narrower style contract and has no collection-completeness proof.
+- Verify mode (below): a passing "real data in the slot" check is not proof of a real API connection; locale-dependent formats (`1` / `1 item`) can be misjudged as fixed copy; behavior is only checked as far as a human-written E2E test goes; pixel comparison is tolerance-based and secondary.
+
+## Verify mode (experimental)
+
+The tool also has a locked, experimental verify mode: Playwright capture of an implementation plus 12 gates that compare it to the compiled contract. It is off by default, is not part of the supported product, and may change. The Claude Code and Codex enforcement hooks that used to hold a session until verification finished were retired in 1.0: internal A/B experiments showed enforcement roughly doubled cost without catching product defects that ordinary review missed. They remain at tag `v0.7.1`. See [docs/verification.md](./docs/verification.md) for how to unlock it (needs the `verify` extra for Pillow).
+
+## Benchmark
+
+Benchmark results will be published here.
+
+## Docs
+
+| Doc | When to read |
+|---|---|
+| [Skill](./skills/exact-spec/SKILL.md) | The steps an agent follows |
+| [Architecture](./docs/architecture.md) | How collection, compilation and export are split |
+| [Verify mode](./docs/verification.md) | The experimental gates and their setup |
+| [Gate design rationale](./docs/gate-design-rationale.md) | Why the gates judge the way they do |
+| [Example contracts](./examples/sign-in/) | What the four verify-mode contract files look like |
+| [Security](./SECURITY.md) | What evidence contains and how to handle it |
+| [Changelog](./CHANGELOG.md) | What changed in each release |
+
+## Development
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
+bash scripts/check-version.sh
 ```
 
-## 라이선스
+## License
 
 [MIT](./LICENSE)
