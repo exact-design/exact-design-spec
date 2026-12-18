@@ -361,6 +361,21 @@ class CollectorTest(unittest.TestCase):
                 )
         self.assertEqual(code, 2)
 
+    def test_collect_writes_a_gitignore_that_ignores_everything(self) -> None:
+        transport = FakeTransport(self._version_handler(lambda node_id: "7"))
+        FigmaCollector(self._options(transport, ["1:1"])).collect()
+        ignore = (self.output / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("\n*\n", ignore)
+
+    def test_collect_keeps_an_existing_gitignore(self) -> None:
+        self.output.mkdir(parents=True)
+        (self.output / ".gitignore").write_text("keep-me\n", encoding="utf-8")
+        transport = FakeTransport(self._version_handler(lambda node_id: "7"))
+        FigmaCollector(self._options(transport, ["1:1"])).collect()
+        self.assertEqual(
+            (self.output / ".gitignore").read_text(encoding="utf-8"), "keep-me\n"
+        )
+
     # ---- resume ----------------------------------------------------------
 
     def test_resume_skips_already_collected_nodes(self) -> None:

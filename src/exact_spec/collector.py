@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 from . import __version__
-from .util import read_json, resolve_within, safe_slug, sha256_file, write_json
+from .util import ensure_gitignore_all, read_json, resolve_within, safe_slug, sha256_file, write_json
 
 
 DEFAULT_BASE_URL = "https://api.figma.com"
@@ -418,6 +418,7 @@ class FigmaCollector:
 
         nodes_dir = resolve_within(self.output_dir, "rest/nodes", label="nodes directory")
         nodes_dir.mkdir(parents=True, exist_ok=True)
+        ensure_gitignore_all(self.output_dir)
         manifest_path = resolve_within(
             self.output_dir, "rest/collection-manifest.json", label="collection manifest"
         )

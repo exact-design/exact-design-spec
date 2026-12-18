@@ -17,6 +17,7 @@ from .data_contract import (
 )
 from .slot_proposal import analyze_slot_candidates
 from .util import (
+    ensure_gitignore_all,
     normalize_number,
     numeric,
     read_json,
@@ -448,6 +449,7 @@ class DesignCompiler:
             self._validate_raw_capture(raw_file)
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        ensure_gitignore_all(self.output_dir)
         screens_dir = self.output_dir / "screens"
         references_dir = self.output_dir / "references"
         screens_dir.mkdir(parents=True, exist_ok=True)

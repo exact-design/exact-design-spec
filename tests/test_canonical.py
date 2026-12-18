@@ -630,6 +630,30 @@ class CanonicalCompileTest(unittest.TestCase):
         self.assertGreater(result["gates"]["style"]["checked"], 0)
         self.assertGreater(result["gates"]["geometry"]["checked"], 0)
 
+    def _compile_bundle(self) -> None:
+        rest_input = self._rest_input({"1:1": self._document()})
+        DesignCompiler(
+            CompileOptions(
+                feature_id="canonical",
+                input_dir=rest_input,
+                output_dir=self.bundle,
+                rest_input=rest_input,
+            )
+        ).compile()
+
+    def test_compile_writes_a_gitignore_that_ignores_everything(self) -> None:
+        self._compile_bundle()
+        ignore = (self.bundle / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("\n*\n", ignore)
+
+    def test_compile_keeps_an_existing_gitignore_and_recompiles_cleanly(self) -> None:
+        self.bundle.mkdir(parents=True)
+        (self.bundle / ".gitignore").write_text("mine\n", encoding="utf-8")
+        self._compile_bundle()
+        self.assertEqual(
+            (self.bundle / ".gitignore").read_text(encoding="utf-8"), "mine\n"
+        )
+
     def test_hidden_nodes_do_not_demand_implementation_evidence(self) -> None:
         document = self._document()
         document["children"].append(
