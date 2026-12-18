@@ -298,6 +298,69 @@ class CollectorTest(unittest.TestCase):
         self.assertTrue(all(item == "nodes" for item in order[1:]))
         self.assertEqual(len(order), 3)
 
+    def _version_handler(self, node_version):
+        """File pins version 7; each node answer reports `node_version(id)`."""
+
+        def handler(url: str) -> HTTPResponse:
+            parsed = urlsplit(url)
+            if parsed.path.endswith("/nodes"):
+                node_id = parse_qs(parsed.query)["ids"][0]
+                body = json.loads(node_body(node_id))
+                reported = node_version(node_id)
+                if reported is not None:
+                    body["version"] = reported
+                return HTTPResponse(200, {}, json.dumps(body).encode("utf-8"))
+            return HTTPResponse(200, {}, file_body(version="7"))
+
+        return handler
+
+    def test_response_version_matching_the_pin_is_recorded(self) -> None:
+        transport = FakeTransport(self._version_handler(lambda node_id: "7"))
+        manifest = FigmaCollector(self._options(transport, ["1:1"])).collect()
+        self.assertTrue(manifest["complete"])
+        self.assertEqual(manifest["perNode"]["1:1"]["responseVersion"], "7")
+        self.assertEqual(manifest["versionUnconfirmedNodeIds"], [])
+
+    def test_response_version_mismatch_fails_that_node(self) -> None:
+        transport = FakeTransport(
+            self._version_handler(lambda node_id: "8" if node_id == "1:2" else "7")
+        )
+        manifest = FigmaCollector(self._options(transport, ["1:1", "1:2"])).collect()
+        self.assertFalse(manifest["complete"])
+        self.assertEqual(manifest["collectedNodeIds"], ["1:1"])
+        failure = manifest["failures"][0]
+        self.assertEqual(failure["id"], "1:2")
+        self.assertIn("response version 8", failure["reason"])
+        self.assertIn("pinned file version 7", failure["reason"])
+
+    def test_numeric_response_version_compares_as_text(self) -> None:
+        transport = FakeTransport(self._version_handler(lambda node_id: 7))
+        manifest = FigmaCollector(self._options(transport, ["1:1"])).collect()
+        self.assertTrue(manifest["complete"])
+
+    def test_missing_response_version_is_unknown_not_a_failure(self) -> None:
+        transport = FakeTransport(self._version_handler(lambda node_id: None))
+        manifest = FigmaCollector(self._options(transport, ["1:1", "1:2"])).collect()
+        self.assertTrue(manifest["complete"])
+        self.assertIsNone(manifest["perNode"]["1:1"]["responseVersion"])
+        self.assertEqual(manifest["versionUnconfirmedNodeIds"], ["1:1", "1:2"])
+
+    def test_cli_exits_2_when_a_response_version_mismatches(self) -> None:
+        from unittest import mock
+
+        from exact_spec.cli import main
+
+        transport = FakeTransport(self._version_handler(lambda node_id: "8"))
+        with mock.patch("exact_spec.collector.default_transport", transport):
+            with mock.patch("sys.stdout", new=__import__("io").StringIO()):
+                code = main(
+                    [
+                        "collect", "--file-key", "ABC123", "--node-ids", "1:1",
+                        "--output", str(self.output), "--token-file", str(self.token_file),
+                    ]
+                )
+        self.assertEqual(code, 2)
+
     # ---- resume ----------------------------------------------------------
 
     def test_resume_skips_already_collected_nodes(self) -> None:

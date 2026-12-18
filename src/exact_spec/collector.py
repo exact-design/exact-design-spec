@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
+from . import __version__
 from .util import read_json, resolve_within, safe_slug, sha256_file, write_json
 
 
@@ -251,7 +252,32 @@ def _images_url(
     return f"{base_url}/v1/images/{key}?{query}"
 
 
-def _validate_node_payload(body: bytes, node_id: str) -> tuple[bool, str | None]:
+def _response_version(body: bytes) -> str | None:
+    """The top-level `version` a nodes response reports, or None if absent."""
+
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = data.get("version")
+    if value is None or value == "":
+        return None
+    return str(value)
+
+
+def _validate_node_payload(
+    body: bytes, node_id: str, pinned_version: str | None = None
+) -> tuple[bool, str | None]:
+    """Check one node response.
+
+    When the response names its own `version`, it must equal the version this
+    run pinned: the request asked for that version, and an answer from another
+    one means the evidence is not what the manifest claims. A response without
+    the field is not a failure; the caller records it as unknown.
+    """
+
     try:
         data = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -263,6 +289,14 @@ def _validate_node_payload(body: bytes, node_id: str) -> tuple[bool, str | None]
     nodes = data.get("nodes")
     if not isinstance(nodes, dict) or nodes.get(node_id) is None:
         return False, f"node {node_id} missing from response"
+    reported = _response_version(body)
+    if pinned_version is not None and reported is not None:
+        if reported != str(pinned_version):
+            return (
+                False,
+                f"response version {reported} does not match the pinned "
+                f"file version {pinned_version}",
+            )
     return True, None
 
 
@@ -411,6 +445,7 @@ class FigmaCollector:
         per_node: dict[str, Any] = {}
         collected_ids: list[str] = []
         failures: list[dict[str, str]] = []
+        version_unknown_ids: list[str] = []
 
         for node_id in expected_ids:
             node_path = resolve_within(
@@ -433,7 +468,13 @@ class FigmaCollector:
                 "sha256": sha256_file(node_path),
                 "httpStatus": http_status,
             }
-            valid, reason = _validate_node_payload(body, node_id)
+            valid, reason = _validate_node_payload(
+                body, node_id, str(file_version)
+            )
+            reported_version = _response_version(body)
+            per_node[node_id]["responseVersion"] = reported_version
+            if reported_version is None:
+                version_unknown_ids.append(node_id)
             if valid:
                 collected_ids.append(node_id)
             else:
@@ -449,6 +490,9 @@ class FigmaCollector:
             "perNode": per_node,
             "complete": complete,
             "failures": failures,
+            # Nodes whose response did not state its own version, so the pin
+            # could be requested but not confirmed. Not a failure.
+            "versionUnconfirmedNodeIds": sorted(version_unknown_ids),
         }
         if self.options.include_images:
             images_result = self._collect_images(collected_ids, file_version, headers)
@@ -517,7 +561,7 @@ class FigmaCollector:
 
         per_node: dict[str, Any] = {}
         failures: list[dict[str, str]] = []
-        image_headers = {"User-Agent": "exact-spec/0.6"}
+        image_headers = {"User-Agent": f"exact-spec/{__version__}"}
         for node_id in collected_ids:
             image_url = images.get(node_id)
             if not image_url:
