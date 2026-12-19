@@ -137,7 +137,7 @@ class ExtractPathWithoutPillowTest(unittest.TestCase):
             "export-design", "--bundle", str(bundle), "--output", str(spec)
         )
         self.assertEqual(exported.returncode, 0, exported.stderr)
-        self.assertIn("## Fidelity", spec.read_text(encoding="utf-8"))
+        self.assertIn('- text "Exact copy" 60×24', spec.read_text(encoding="utf-8"))
 
         copy = self.root / "copy.json"
         exported_copy = self._run(

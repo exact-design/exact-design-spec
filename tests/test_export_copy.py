@@ -336,26 +336,32 @@ class VerbatimCopyTest(unittest.TestCase):
 
     def test_spec_shows_whitespace_and_line_breaks(self) -> None:
         output = self.root / "spec.md"
+        export_design(self.bundle, output)
+        spec = output.read_text(encoding="utf-8")
+        self.assertIn('- text "  Order\\nsummary \\u2028total\\u00a0" 100×20', spec)
+        self.assertIn('- text "   " 100×20', spec)
+        self.assertIn('- text "\\tTab" 100×20', spec)
+        # Nothing to build for a text without characters, so it has no line.
+        self.assertNotIn('- text ""', spec)
+        self.assertIn('hidden, not drawn: "Secret", "Old banner" (2)', spec)
+
+    def test_spec_says_which_text_could_not_be_read(self) -> None:
+        output = self.root / "spec.md"
         result = export_design(self.bundle, output)
         spec = output.read_text(encoding="utf-8")
-        self.assertIn('- text: "  Order\\nsummary \\u2028total\\u00a0"', spec)
-        self.assertIn('- text: "   "', spec)
-        self.assertIn('- text: ""', spec)
-        self.assertIn('- text: "\\tTab"', spec)
-        self.assertIn('- text: "Secret "', spec)
         self.assertEqual(result["fidelity"]["unreadableTextNodes"], 1)
-        self.assertIn("- Unreadable text nodes: 1", spec)
-        self.assertIn("⚠ Text not readable: characters", spec)
-        self.assertIn("- `1:8` characters: not readable", spec)
+        self.assertIn("- ⚠ Text that could not be read (1): `1:8`.", spec)
+        self.assertRegex(spec, r"- text 100×20 .*⚠ text not readable.*`1:8`")
+        self.assertTrue(any("could not be read" in note for note in result["notes"]))
 
     def test_hidden_style_is_in_json_and_behind_all_properties(self) -> None:
         output = self.root / "spec.md"
         export_design(self.bundle, output)
-        self.assertNotIn("style (hidden layer)", output.read_text(encoding="utf-8"))
+        self.assertNotIn('"Secret "', output.read_text(encoding="utf-8"))
         export_design(self.bundle, output, all_properties=True)
-        block = output.read_text(encoding="utf-8").partition("`1:7`")[2]
-        self.assertIn("style (hidden layer)", block.partition("`1:8`")[0])
-        self.assertIn("fontSize: 14", block.partition("`1:8`")[0])
+        block = output.read_text(encoding="utf-8").partition('- text "Secret "')[2]
+        self.assertIn(": hidden, not drawn", block.partition("\n")[0])
+        self.assertIn('"fontSize": 14', block.partition("\n  - ")[0])
 
         export_design(self.bundle, output, format="json")
         elements = {

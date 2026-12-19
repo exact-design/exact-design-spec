@@ -1,18 +1,22 @@
-"""Every property filed as visual shows up in spec.md, every other stays out.
+"""Every property filed as visual reaches the exports, every other stays out.
 
-One case per entry of the `VISUAL_*` tables: a value that changes the result
-must be stated on its node or listed as not compiled, and the default value
-must leave the document exactly as it was. The tables and the cases are held
-to the same key sets, so a property cannot be reclassified or added without
-saying here what the reader gets to see.
+One case per entry of the `VISUAL_*` tables, checked in both formats. In the
+JSON export a value that changes the result must be a property of its node or
+listed as not compiled. In spec.md it must be a phrase on the node's line, or
+the key is in a `LEFT_OUT` table with the reason why a reader does not need it.
+In both, the default value must leave the document exactly as it was.
+
+The tables and the cases are held to the same key sets, so a property cannot be
+reclassified or added without saying here what the reader gets to see.
 """
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from exact_spec.compiler import (
     COMPILED_KEYS,
@@ -29,6 +33,7 @@ from exact_spec.spec_properties import (
     VISUAL_PAINT_KEYS,
     VISUAL_STYLE_KEYS,
 )
+from exact_spec.util import read_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 
@@ -82,7 +87,7 @@ def text(**overrides: Any) -> dict[str, Any]:
     return text_node("1:2", "Hello", name="Target", **overrides)
 
 
-# key -> (node without it, value that shows, what the spec says, default value)
+# key -> (node without it, value that shows, what the JSON says, default value)
 NODE_CASES: dict[str, tuple[dict[str, Any], Any, str, Any]] = {
     "annotations": (shape(), [{"label": "Sticky"}], 'annotations: [{"label": "Sticky"}]', []),
     "arcData": (
@@ -242,6 +247,142 @@ EFFECT_CASES: dict[str, tuple[Any, str, Any]] = {
 }
 
 
+class Phrase(NamedTuple):
+    """What the line says about a key, and where that differs from the JSON case."""
+
+    text: str
+    # A node on which the value can be seen, when the JSON case's is not one.
+    node: dict[str, Any] | None = None
+    value: Any = None
+    default: Any = None
+    # Properties of the parent, for keys that only mean something inside one.
+    parent: dict[str, Any] = {}
+
+
+COLUMN = {"layoutMode": "VERTICAL"}
+TURNED = [[0.0, -1.0, 50.0], [1.0, 0.0, 0.0]]
+WIDE_CHILD = text_node("1:3", "Child", absoluteBoundingBox=box(0, 0, 900, 20))
+
+# key -> the phrase that appears. A leading "-" is for one that disappears.
+NODE_LINES: dict[str, Phrase] = {
+    "annotations": Phrase('designer note "Sticky"'),
+    "arcData": Phrase('graphic "Target" 40×20'),
+    "background": Phrase("background #FF0000"),
+    "backgroundColor": Phrase("background #FF0000"),
+    "blendMode": Phrase("mix-blend-mode multiply"),
+    "characterStyleOverrides": Phrase('"He" → weight 700'),
+    "clipsContent": Phrase("clips content", {**frame(), "children": [WIDE_CHILD]}),
+    "complexStrokeProperties": Phrase("⚠ not expressed: stroke drawn as DYNAMIC"),
+    "constraints": Phrase("pin bottom"),
+    "cornerSmoothing": Phrase("corner smoothing 60%", shape(cornerRadius=8.0)),
+    "counterAxisAlignContent": Phrase("align-content space-between"),
+    "counterAxisAlignItems": Phrase("align center"),
+    "counterAxisSizingMode": Phrase("-height hug"),
+    "counterAxisSpacing": Phrase("row-gap 8"),
+    "fillOverrideTable": Phrase("#0000FF", value={"1": {"fills": [solid(0.0, 0.0, 1.0)]}}),
+    "hyperlink": Phrase('link {"type": "URL", "url": "https://example.com"}'),
+    "isFixed": Phrase("stays in place while the screen scrolls"),
+    "isMask": Phrase("⚠ not expressed: mask (ALPHA)"),
+    "isMaskOutline": Phrase("⚠ not expressed: mask (VECTOR)"),
+    "itemReverseZIndex": Phrase("first child on top"),
+    "layoutAlign": Phrase("width fill", parent=COLUMN),
+    "layoutGrow": Phrase("height fill", parent=COLUMN),
+    "layoutPositioning": Phrase("absolute", parent=COLUMN),
+    "layoutSizingHorizontal": Phrase("width fill"),
+    "layoutSizingVertical": Phrase("height hug"),
+    "layoutWrap": Phrase("wrap"),
+    "lineIndentations": Phrase("indent level per line 1"),
+    "lineTypes": Phrase("bullet list"),
+    "listSpacing": Phrase("list spacing 4"),
+    "maskType": Phrase("⚠ not expressed: mask (LUMINANCE)"),
+    "maxHeight": Phrase("max-height 90"),
+    "maxLines": Phrase("at most 2 lines"),
+    "maxWidth": Phrase("max-width 90"),
+    "minHeight": Phrase("min-height 10"),
+    "minWidth": Phrase("min-width 10"),
+    "overflowDirection": Phrase("scrolls vertically"),
+    "paragraphIndent": Phrase("first-line indent 4"),
+    "paragraphSpacing": Phrase("paragraph spacing 4"),
+    "primaryAxisAlignItems": Phrase("justify space-between"),
+    "primaryAxisSizingMode": Phrase("-width hug"),
+    "relativeTransform": Phrase("rotation 90deg"),
+    "rotation": Phrase("rotation -85.94deg"),
+    "scrollBehavior": Phrase("stays in place while the screen scrolls"),
+    "sectionContentsHidden": Phrase("⚠ not expressed: the section hides its contents"),
+    "size": Phrase(
+        "rotation 90deg of a 100×50 box", shape(relativeTransform=TURNED),
+        default={"x": 20.0, "y": 40.0},
+    ),
+    "strokeAlign": Phrase("border 1 solid #000000 outside"),
+    "strokeCap": Phrase("round caps", stroked(strokeDashes=[4.0, 2.0])),
+    "strokeDashes": Phrase("border 1 dashed (4 2) #000000 inside"),
+    "strokeJoin": Phrase("round border joins"),
+    "strokesIncludedInLayout": Phrase(
+        "border takes layout space",
+        row(strokes=[solid(0.0, 0.0, 0.0)], strokeWeight=1.0),
+    ),
+    "styleOverrideTable": Phrase('"H" → weight 700'),
+    "textTruncation": Phrase("cut off with an ellipsis"),
+}
+IN_THE_PICTURE = "part of the outline, which the exported file holds"
+NODE_LEFT_OUT: dict[str, str] = {
+    "booleanOperation": IN_THE_PICTURE,
+    "count": IN_THE_PICTURE,
+    "fillGeometry": IN_THE_PICTURE,
+    "starInnerScale": IN_THE_PICTURE,
+    "strokeGeometry": IN_THE_PICTURE,
+    "vectorNetwork": IN_THE_PICTURE,
+    "vectorPaths": IN_THE_PICTURE,
+    "preserveRatio": "what the editor does on a resize; the size is printed",
+    "targetAspectRatio": "what the editor does on a resize; the size is printed",
+    "strokeMiterAngle": "the corners of a box are 90 degrees at any miter angle",
+}
+
+STYLE_LINES: dict[str, Phrase] = {
+    "fontStyle": Phrase('font style "Condensed Medium"'),
+    "fontVariant": Phrase('font variant "SMALL_CAPS"'),
+    "fontVariations": Phrase('font variations {"wdth": 75}'),
+    "hangingList": Phrase("hanging list markers"),
+    "hangingPunctuation": Phrase("hanging punctuation"),
+    "hyperlink": Phrase('link {"type": "NODE", "nodeID": "1:9"}'),
+    "italic": Phrase("Pretendard 500 italic 14/22.4"),
+    "leadingTrim": Phrase('leading trim "CAP_HEIGHT"'),
+    "listSpacing": Phrase("list spacing 4"),
+    "maxLines": Phrase("at most 2 lines"),
+    "opentypeFlags": Phrase('font features {"TNUM": 1}'),
+    "paragraphIndent": Phrase("first-line indent 4"),
+    "paragraphSpacing": Phrase("paragraph spacing 4"),
+    "textAlignVertical": Phrase(
+        "vertical-align middle", text(absoluteBoundingBox=box(0, 0, 100, 60))
+    ),
+    "textTruncation": Phrase("cut off with an ellipsis"),
+}
+STYLE_LEFT_OUT: dict[str, str] = {
+    "textAutoResize": "how the editor sizes the box; the size is printed",
+}
+
+PAINT_LINES: dict[str, Phrase] = {
+    "blendMode": Phrase("⚠ not expressed: fill blend mode MULTIPLY"),
+    "filters": Phrase("⚠ not expressed: image filters exposure 0.3"),
+    "gifRef": Phrase("⚠ not expressed: animated GIF, gifRef gif"),
+    "imageRef": Phrase("(imageRef ref)"),
+    "imageTransform": Phrase(
+        "image fill crop (x 10%–60%, y 20%–70% of the image fill the box)",
+        {**IMAGE, "scaleMode": "STRETCH"},
+    ),
+    "rotation": Phrase("image rotated 90deg"),
+    "scaleMode": Phrase("image fill contain"),
+    "scalingFactor": Phrase("image fill tile 50%", {**IMAGE, "scaleMode": "TILE"}),
+    "videoRef": Phrase("⚠ not expressed: video, videoRef video"),
+}
+EFFECT_LINES: dict[str, Phrase] = {
+    "blendMode": Phrase("⚠ not expressed: effect blend mode MULTIPLY"),
+    "showShadowBehindNode": Phrase("the shadow also shows through this layer"),
+}
+# Names of values, not values: in the table at the end of the document.
+IN_THE_TABLE = {"boundVariables"}
+
+
 class SpecPropertiesTest(unittest.TestCase):
     maxDiff = None
 
@@ -250,10 +391,10 @@ class SpecPropertiesTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def _spec(self, node: dict[str, Any], **kwargs: Any) -> str:
-        """spec.md for one node, without the lines that count property kinds."""
-
-        document = frame_node("1:1", name="Screen", fills=[RED], children=[node])
+    def _compile(self, node: dict[str, Any], **parent: Any) -> Path:
+        document = frame_node(
+            "1:1", name="Screen", fills=[RED], children=[node], **parent
+        )
         rest_input = write_rest_input(self.root, {"1:1": document})
         bundle = self.root / "bundle"
         DesignCompiler(
@@ -262,12 +403,55 @@ class SpecPropertiesTest(unittest.TestCase):
                 rest_input=rest_input,
             )
         ).compile()
-        output = self.root / "spec.md"
-        export_design(bundle, output, **kwargs)
+        return bundle
+
+    def _spec(self, node: dict[str, Any]) -> str:
+        """What the JSON export says about node 1:2, as `key: value` lines."""
+
+        output = self.root / "spec.json"
+        export_design(self._compile(node), output, format="json")
+        document = read_json(output)
+        element = next(
+            item
+            for item in document["screens"][0]["elements"]
+            if item["nodeId"] == "1:2"
+        )
+
+        def plain(value: Any) -> str:
+            return value if isinstance(value, str) else json.dumps(
+                value, ensure_ascii=False, sort_keys=True
+            )
+
+        def own(key: str) -> list[dict[str, Any]]:
+            return [
+                item for item in document["fidelity"][key] if item["nodeId"] == "1:2"
+            ]
+
+        values = {**element["style"], **element["hiddenStyle"], **element["properties"]}
         return "\n".join(
-            line
-            for line in output.read_text(encoding="utf-8").splitlines()
-            if not line.startswith(("- Compiled:", "- Preserved opaque:"))
+            [
+                *(f"{key}: {plain(value)}" for key, value in sorted(values.items())),
+                *(
+                    f"{item['start']}-{item['end']} {plain([item['text']])[1:-1]} — "
+                    + "; ".join(
+                        f"{key}: {plain(value)}"
+                        for key, value in sorted(item["style"].items())
+                    )
+                    for item in element["textRanges"]
+                ),
+                *(
+                    f"⚠ Not compiled: {item['key']} — {item['reason']}"
+                    for item in own("notCompiled")
+                ),
+                *(
+                    f"IMAGE fill (imageRef {item['imageRef']}) was not fetched"
+                    for item in own("imageFillsNotDownloaded")
+                ),
+                *(
+                    f"{item['property']}: ⚠ unresolved variable: {item['variableId']}"
+                    for item in element["variables"]
+                ),
+            ]
         )
 
     def _check(
@@ -280,6 +464,30 @@ class SpecPropertiesTest(unittest.TestCase):
         if default is not None:
             self.assertEqual(self._spec(default), baseline)
 
+    def _lines(self, node: dict[str, Any], **parent: Any) -> str:
+        """What spec.md says below the screen's own line."""
+
+        output = self.root / "spec.md"
+        export_design(self._compile(node, **parent), output)
+        text = output.read_text(encoding="utf-8").partition("## Layers\n")[2]
+        return text.partition("\n## ")[0].strip().partition("\n")[2]
+
+    def _check_line(
+        self, case: Phrase, before: dict[str, Any], shown: dict[str, Any],
+        default: dict[str, Any] | None,
+    ) -> None:
+        with_it = self._lines(shown, **case.parent)
+        baseline = self._lines(before, **case.parent)
+        if case.text.startswith("-"):
+            with_it, baseline = baseline, with_it
+        phrase = case.text.lstrip("-")
+        self.assertNotIn(phrase, baseline)
+        self.assertIn(phrase, with_it)
+        if default is not None:
+            self.assertEqual(
+                self._lines(default, **case.parent), self._lines(before, **case.parent)
+            )
+
     # ---- the tables and the cases cover the same keys ---------------------
 
     def test_every_visual_key_has_a_case(self) -> None:
@@ -287,6 +495,16 @@ class SpecPropertiesTest(unittest.TestCase):
         self.assertEqual(set(STYLE_CASES), VISUAL_STYLE_KEYS)
         self.assertEqual(set(PAINT_CASES), VISUAL_PAINT_KEYS)
         self.assertEqual(set(EFFECT_CASES), VISUAL_EFFECT_KEYS)
+
+    def test_every_visual_key_has_a_phrase_or_a_reason(self) -> None:
+        for lines, left_out, keys in (
+            (NODE_LINES, NODE_LEFT_OUT, VISUAL_KEYS),
+            (STYLE_LINES, STYLE_LEFT_OUT, VISUAL_STYLE_KEYS),
+            (PAINT_LINES, IN_THE_TABLE, VISUAL_PAINT_KEYS),
+            (EFFECT_LINES, IN_THE_TABLE, VISUAL_EFFECT_KEYS),
+        ):
+            self.assertEqual(set(lines) & set(left_out), set())
+            self.assertEqual(set(lines) | set(left_out), keys)
 
     def test_no_key_is_in_two_classes(self) -> None:
         self.assertEqual(NON_VISUAL_KEYS & VISUAL_KEYS, frozenset())
@@ -344,6 +562,75 @@ class SpecPropertiesTest(unittest.TestCase):
                     expected,
                     shape(effects=[{**shadow, key: default}]),
                 )
+
+    def test_node_lines(self) -> None:
+        for key, (node, value, _, default) in sorted(NODE_CASES.items()):
+            with self.subTest(key):
+                if key in NODE_LEFT_OUT:
+                    self.assertEqual(self._lines({**node, key: value}), self._lines(node))
+                    continue
+                case = NODE_LINES[key]
+                node = case.node or node
+                value = value if case.value is None else case.value
+                default = default if case.default is None else case.default
+                self._check_line(
+                    case, node, {**node, key: value},
+                    None if default is ALWAYS else {**node, key: default},
+                )
+
+    def test_style_lines(self) -> None:
+        for key, (value, _, default) in sorted(STYLE_CASES.items()):
+            with self.subTest(key):
+                case = STYLE_LINES.get(key)
+                node = case.node if case and case.node else text()
+
+                def styled(**extra: Any) -> dict[str, Any]:
+                    return {**node, "style": {**node["style"], **extra}}
+
+                if case is None:
+                    self.assertEqual(self._lines(styled(**{key: value})), self._lines(node))
+                    continue
+                self._check_line(
+                    case, node, styled(**{key: value}), styled(**{key: default})
+                )
+
+    def test_paint_lines(self) -> None:
+        for key, (paint, value, _, default) in sorted(PAINT_CASES.items()):
+            if key in IN_THE_TABLE:
+                continue
+            with self.subTest(key):
+                case = PAINT_LINES[key]
+                paint = case.node or paint
+                self._check_line(
+                    case,
+                    shape(fills=[paint]),
+                    shape(fills=[{**paint, key: value}]),
+                    None if default is ALWAYS else shape(fills=[{**paint, key: default}]),
+                )
+
+    def test_effect_lines(self) -> None:
+        shadow = {
+            "type": "DROP_SHADOW", "radius": 4.0, "offset": {"x": 0.0, "y": 2.0},
+            "color": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 0.5},
+        }
+        glass = [solid(1.0, 1.0, 1.0, opacity=0.5)]
+        for key, (value, _, default) in sorted(EFFECT_CASES.items()):
+            if key in IN_THE_TABLE:
+                continue
+            with self.subTest(key):
+                self._check_line(
+                    EFFECT_LINES[key],
+                    shape(fills=glass, effects=[shadow]),
+                    shape(fills=glass, effects=[{**shadow, key: value}]),
+                    shape(fills=glass, effects=[{**shadow, key: default}]),
+                )
+
+    def test_metadata_stays_silent_on_the_line(self) -> None:
+        baseline = self._lines(shape())
+        for key in sorted(NON_VISUAL_KEYS):
+            with self.subTest(key):
+                value = 1.0 if key == "uniformScaleFactor" else "metadata-marker"
+                self.assertEqual(self._lines(shape(**{key: value})), baseline)
 
     def test_metadata_stays_silent(self) -> None:
         baseline = self._spec(shape())
@@ -403,7 +690,7 @@ class SpecPropertiesTest(unittest.TestCase):
             "fontWeight: 700; lineHeight: 1.5; textDecorationLine: underline",
             spec,
         )
-        self.assertIn('3-4 "l" — see the warnings on this node', spec)
+        self.assertIn('3-4 "l" — ', spec)
         self.assertIn(
             "⚠ Not compiled: styleOverrideTable.fills — characters 3-4: IMAGE "
             "fill (imageRef texture) was not fetched",

@@ -38,6 +38,7 @@ from .spec_properties import (
     variable_aliases,
     visible_paints,
 )
+from .spec_tree import spec_source
 from .util import (
     check_png_header,
     ensure_gitignore_all,
@@ -189,9 +190,6 @@ for _paints in ("fills", "strokes"):
         frozenset({"boundVariables"}),
     )
     NESTED_KEYS[f"{_paints}.gradientStops.color"] = _RGBA_KEYS
-# boundVariables is keyed by the design property being bound rather than by
-# schema properties, so only the aliases underneath it are classified; a
-# binding the mapper cannot compile is already reported as unsupported.
 # Spacing properties whose value would have to be multiplied by an instance's
 # uniform scale factor if REST reported them pre-scale.
 AUTO_LAYOUT_NUMERIC_KEYS = frozenset(
@@ -204,6 +202,10 @@ AUTO_LAYOUT_NUMERIC_KEYS = frozenset(
     }
 )
 
+# boundVariables is keyed by the design property being bound rather than by
+# schema properties, at one level (`fills`) or two (`rectangleCornerRadii` by
+# corner, `size` by axis), so only the aliases underneath are classified. A
+# binding the mapper cannot compile is already reported as unsupported.
 FREE_KEY_CONTAINERS = frozenset({"boundVariables"})
 NESTED_KEYS["boundVariables.*"] = (frozenset({"type", "id"}), frozenset())
 # Children are nodes in their own right and are accounted for as they are
@@ -1124,6 +1126,16 @@ def _holds_dicts(value: Any) -> bool:
     )
 
 
+def _is_binding_map(value: Any) -> bool:
+    """Report whether a bound property is itself a map of bound properties."""
+
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(_holds_dicts(item) for item in value.values())
+    )
+
+
 def build_variable_index(defs: Any) -> dict[str, str]:
     """Index get_variable_defs output by every key that could name a token."""
 
@@ -1557,6 +1569,7 @@ class CanonicalMapper:
         if resolved:
             element["resolvedTokens"] = resolved
         element["kindSet"] = kind_set
+        element["figma"] = spec_source(node, root_box)
         self._add_spec_detail(element, node, style, bindings, hidden_reason, accounting)
         return element
 
@@ -1726,7 +1739,11 @@ class CanonicalMapper:
                 if free_keys:
                     if _holds_dicts(child):
                         self._classify_container(
-                            child, f"{path}.*", qualified, node_id, accounting
+                            child,
+                            path if _is_binding_map(child) else f"{path}.*",
+                            qualified,
+                            node_id,
+                            accounting,
                         )
                     continue
                 compiled, opaque = registry

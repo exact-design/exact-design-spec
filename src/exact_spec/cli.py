@@ -221,8 +221,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--all-properties",
         action="store_true",
         help=(
-            "Keep zero spacing, empty effect lists and the style of hidden "
-            "layers, which the document omits by default for readability."
+            "For debugging: put every layer on its own line, hidden ones "
+            "included, with each property Figma returned under it."
+        ),
+    )
+    export_design_parser.add_argument(
+        "--node-ids",
+        action="store_true",
+        help=(
+            "End every line with the layer's Figma node id. By default only "
+            "graphics, image fills and lines with a warning have one."
         ),
     )
     export_design_parser.add_argument(
@@ -236,10 +244,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-incomplete",
         action="store_true",
         help=(
-            "Export even when a selected screen was never collected or has "
-            "accounting violations (properties the compiler could not "
-            "classify). The spec lists both. Without this flag such a bundle "
-            "is refused (exit 2)."
+            "Export even when a selected screen was never collected. The spec "
+            "names it. Without this flag such a bundle is refused (exit 2)."
         ),
     )
     export_design_parser.add_argument(
@@ -247,7 +253,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Comma-separated Figma node ids to export instead of every "
             "screen. The spec says how many screens it covers and names the "
-            "others that are incomplete."
+            "others that have a problem."
         ),
     )
 
@@ -485,6 +491,7 @@ def _run(argv: list[str] | None = None) -> int:
             args.output,
             format=args.format,
             all_properties=args.all_properties,
+            node_ids=args.node_ids,
             exclude_names=(
                 [item.strip() for item in args.exclude.split(",") if item.strip()]
                 if args.exclude

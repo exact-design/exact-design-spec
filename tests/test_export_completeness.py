@@ -18,7 +18,7 @@ from typing import Any
 from exact_spec.cli import main
 from exact_spec.compiler import CompileOptions, DesignCompiler
 from exact_spec.copy_export import export_copy
-from exact_spec.design_export import AccountingViolationsError, export_design
+from exact_spec.design_export import export_design
 from exact_spec.util import read_json, write_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
@@ -120,10 +120,10 @@ class MissingScreenTest(ExportTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(summary["missingScreens"][0]["nodeId"], "2:1")
         self.assertIn("missing screen 2:1: HTTP 500", err)
-        head = text.partition("## Fidelity")[0]
+        head = text.partition("## Layers")[0]
         self.assertIn("This spec covers 1 of 2 screens.", head)
         self.assertIn("⚠ **This spec is incomplete.**", head)
-        self.assertIn("- missing screen 2:1: HTTP 500", head)
+        self.assertIn("  - missing screen 2:1: HTTP 500", head)
 
     def test_allow_incomplete_is_reported_by_the_copy_export(self) -> None:
         code, summary, err, text = self._export("export-copy", "--allow-incomplete")
@@ -175,20 +175,29 @@ class ScreenFilterTest(ExportTestCase):
         code, summary, err, text = self._export("export-design", "--screens", "1:1")
         self.assertEqual(code, 0)
         self.assertEqual((summary["screens"], summary["screensInBundle"]), (1, 4))
-        head = text.partition("## Fidelity")[0]
+        head = text.partition("## Layers")[0]
         for where in (err, head):
             self.assertIn("This spec covers 1 of 4 screens.", where)
             self.assertIn("3:1", where)
             self.assertIn("not collected: HTTP 404", where)
             self.assertIn("2:1 (Cart)", where)
-            self.assertIn("1 accounting violation(s)", where)
+            self.assertIn("1 properties unknown to this version", where)
             # Left out, but nothing is wrong with it.
             self.assertNotIn("4:1", where)
 
-    def test_violations_on_a_selected_screen_always_refuse(self) -> None:
-        code, _, err, text = self._export("export-design", "--screens", "1:1,2:1")
-        self.assertEqual((code, text), (2, ""))
+    def test_an_unknown_property_is_no_reason_to_refuse(self) -> None:
+        code, summary, err, text = self._export("export-design", "--screens", "1:1,2:1")
+        self.assertEqual(code, 0)
+        self.assertEqual(summary["fidelity"]["unknownProperties"], 1)
         self.assertIn("quantumFillMode", err)
+        self.assertIn('⚠ Unknown to this version: quantumFillMode = "SUPERPOSED"', text)
+
+    def test_several_screens_share_one_document(self) -> None:
+        _, _, _, text = self._export("export-design", "--screens", "1:1,4:1")
+        self.assertTrue(text.startswith("# shop — 2 screens\n"))
+        self.assertIn("## Home — 200 × 100\n\nNode `1:1`\n\n### Before you start\n", text)
+        self.assertIn("## Profile — 200 × 100\n\nNode `4:1`\n", text)
+        self.assertEqual(text.count("### Layers\n"), 2)
 
     def test_a_whole_bundle_export_says_nothing_about_coverage(self) -> None:
         self._compile({"1:1": screen("1:1", "Home")})
@@ -197,28 +206,32 @@ class ScreenFilterTest(ExportTestCase):
         self.assertNotIn("covers", text)
 
 
-class ViolationVisibilityTest(ExportTestCase):
-    def _broken_badge(self) -> dict[str, Any]:
-        badge = frame_node("1:3", name="Badge", quantumFillMode="SUPERPOSED")
+class UnknownPropertyVisibilityTest(ExportTestCase):
+    def _home_with_badge(self, **overrides: Any) -> dict[str, Any]:
+        badge = frame_node("1:3", name="Badge", quantumFillMode="SUPERPOSED", **overrides)
         home = screen("1:1", "Home")
         home["children"].append(badge)
         return home
 
-    def test_excluding_the_broken_layer_does_not_hide_its_violation(self) -> None:
-        self._compile({"1:1": self._broken_badge()})
-        with self.assertRaises(AccountingViolationsError):
-            export_design(self.bundle, self.root / "s.md", exclude_names=["Badge"])
-        code, _, _, text = self._export(
-            "export-design", "--exclude", "Badge", "--allow-incomplete"
-        )
-        self.assertEqual(code, 0)
-        self.assertIn("- Accounting violations: 1", text)
-        self.assertIn("`1:3` quantumFillMode", text)
-        self.assertIn("Gaps on nodes that are not in the element tree above:", text)
+    def test_a_layer_left_out_still_reports_its_unknown_property(self) -> None:
+        for document, extra in (
+            (self._home_with_badge(), ("--exclude", "Badge")),
+            (self._home_with_badge(visible=False), ()),
+        ):
+            with self.subTest(extra):
+                self._compile({"1:1": document})
+                code, _, err, text = self._export("export-design", *extra)
+                self.assertEqual(code, 0)
+                self.assertIn("quantumFillMode", err)
+                head, _, body = text.partition("## Layers")
+                self.assertIn("- ⚠ Properties unknown to this version (1): quantumFillMode.", head)
+                self.assertIn("On layers that are not listed above", body)
+                self.assertIn(
+                    '- ⚠ Unknown to this version: quantumFillMode = "SUPERPOSED"; `1:3`', body
+                )
 
-    def test_a_screen_without_accounting_does_not_hide_the_other_list(self) -> None:
-        self._compile({"1:1": self._broken_badge()})
-        # An MCP-only screen next to the REST one, as a mixed bundle has.
+    def test_a_screen_from_an_mcp_capture_says_so_next_to_a_complete_one(self) -> None:
+        self._compile({"1:1": self._home_with_badge()})
         write_json(
             self.bundle / "screens" / "mcp.json",
             {"nodeId": "9:1", "name": "Mcp", "elements": [], "texts": []},
@@ -228,13 +241,12 @@ class ViolationVisibilityTest(ExportTestCase):
             {"nodeId": "9:1", "name": "Mcp", "compiledPath": "screens/mcp.json"}
         )
         write_json(self.bundle / "manifest.json", manifest)
-        code, _, err, _ = self._export("export-design")
-        self.assertEqual(code, 2)
+        code, _, err, text = self._export("export-design")
+        self.assertEqual(code, 0)
         self.assertIn("quantumFillMode", err)
-        _, _, _, text = self._export("export-design", "--allow-incomplete")
-        self.assertIn("accounting for 1 screen(s)", text)
-        self.assertIn("- Accounting violations: 1", text)
-        self.assertIn("`1:3` quantumFillMode", text)
+        home, _, mcp = text.partition("## Mcp")
+        self.assertNotIn("no REST evidence", home)
+        self.assertIn("⚠ This screen has no REST evidence", mcp)
 
 
 class ExcludeTest(ExportTestCase):
@@ -274,8 +286,8 @@ class ExcludeTest(ExportTestCase):
         self.assertEqual(document["excludedLayerNames"], ["Status Bar"])
 
         _, _, _, text = self._export("export-design", "--exclude", "Status Bar")
-        self.assertIn("across 2 nodes", text)
         self.assertNotIn("12:00", text)
+        self.assertNotIn("not expressed", text)
         self.assertIn("Excluded from this spec: `Status Bar`", text)
 
     def test_a_name_that_matches_nothing_is_pointed_out(self) -> None:
@@ -289,58 +301,57 @@ class ExcludeTest(ExportTestCase):
 class UnresolvedVariableTest(ExportTestCase):
     ALIAS = {"type": "VARIABLE_ALIAS", "id": "VariableID:9:9"}
 
-    def test_the_id_is_on_the_node_and_counted(self) -> None:
-        self._compile(
-            {
-                "1:1": screen(
-                    "1:1", "Home",
-                    boundVariables={"fills": [self.ALIAS], "itemSpacing": self.ALIAS},
-                )
-            }
+    def test_the_id_is_in_one_table_and_not_on_the_line(self) -> None:
+        home = screen(
+            "1:1", "Home", layoutMode="VERTICAL", itemSpacing=8.0,
+            boundVariables={"fills": [self.ALIAS], "itemSpacing": self.ALIAS},
         )
-        code, summary, _, text = self._export("export-design")
-        self.assertEqual(code, 0)
-        self.assertIn(
-            "backgroundColor: #FF0000  (⚠ unresolved variable: VariableID:9:9)", text
-        )
+        self._compile({"1:1": home})
+        code, summary, err, text = self._export("export-design")
+        self.assertEqual((code, err), (0, ""))
         self.assertEqual(summary["fidelity"]["unresolvedVariables"], 2)
-        self.assertIn("- Unresolved variables: 2", text)
+        self.assertEqual(text.count("VariableID:9:9"), 1)
+        self.assertIn(
+            "| `VariableID:9:9` | #FF0000, 8 | fill color, gap | 1 |", text
+        )
+        self.assertIn("- Variables (1): their names were not available", text)
 
-    def test_a_hidden_layer_keeps_its_unresolved_variable(self) -> None:
+    def test_no_table_without_variables(self) -> None:
+        self._compile({"1:1": screen("1:1", "Home")})
+        _, _, _, text = self._export("export-design")
+        self.assertNotIn("Variable", text)
+
+    def test_a_hidden_layer_keeps_its_variable_in_json(self) -> None:
         home = screen("1:1", "Home")
         home["children"][0].update(
             visible=False, boundVariables={"fills": [self.ALIAS]}
         )
         self._compile({"1:1": home})
-        _, summary, _, text = self._export("export-design")
+        _, summary, _, text = self._export("export-design", "--format", "json")
         self.assertEqual(summary["fidelity"]["unresolvedVariables"], 1)
-        self.assertIn("⚠ unresolved variable: VariableID:9:9", text)
+        hidden = json.loads(text)["screens"][0]["elements"][1]
+        self.assertEqual(hidden["variables"][0]["variableId"], "VariableID:9:9")
 
 
 class UncompiledFillTest(ExportTestCase):
-    def test_an_uncompiled_only_fill_never_reads_as_transparent(self) -> None:
+    def test_a_fill_that_cannot_be_said_never_reads_as_transparent(self) -> None:
         home = screen("1:1", "Home")
-        home["fills"] = [{"type": "GRADIENT_RADIAL", "gradientStops": []}]
-        home["children"].append(
-            {
-                "id": "1:3", "name": "Photo", "type": "RECTANGLE",
-                "absoluteBoundingBox": box(0, 0, 40, 40),
-                "fills": [{"type": "IMAGE", "imageRef": "photo"}],
-            }
-        )
+        home["fills"] = [{"type": "GRADIENT_DIAMOND", "gradientStops": []}]
         self._compile({"1:1": home})
-        for extra in ((), ("--all-properties",), ("--format", "json")):
-            with self.subTest(extra):
-                _, _, _, text = self._export("export-design", *extra)
-                self.assertNotIn("#00000000", text)
-                self.assertIn("GRADIENT_RADIAL", text)
+        _, _, _, text = self._export("export-design")
+        self.assertIn("⚠ not expressed: diamond gradient", text)
+        _, _, _, text = self._export("export-design", "--format", "json")
+        self.assertNotIn("#00000000", text)
+        self.assertIn("GRADIENT_DIAMOND", text)
 
-    def test_a_fill_that_is_switched_off_still_reads_as_transparent(self) -> None:
+    def test_a_fill_that_is_switched_off_is_not_printed(self) -> None:
         home = screen("1:1", "Home")
         home["fills"] = [{**RED, "visible": False}]
         self._compile({"1:1": home})
         _, _, _, text = self._export("export-design")
-        self.assertIn("backgroundColor: #00000000", text)
+        self.assertIn('- frame "Home" 200×100 at (0, 0)\n', text)
+        _, _, _, text = self._export("export-design", "--format", "json")
+        self.assertIn('"backgroundColor": "#00000000"', text)
 
 
 class LegacyBundleTest(ExportTestCase):

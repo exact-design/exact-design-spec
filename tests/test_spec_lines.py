@@ -1,0 +1,527 @@
+"""One line per layer: the values it states, and the ones it must not get wrong.
+
+`test_spec_audit` guards against a value going missing and
+`test_spec_properties` holds every known property to a phrase. This suite is
+about what a phrase says: the traps where the number Figma stores is not the
+number Figma draws, and the rules that keep a line short.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.design_export import export_design
+from exact_spec.util import read_json, write_json
+
+from figma_fixture import box, frame_node, rgba, solid, text_node, write_rest_input
+
+
+RED, BLUE = solid(1.0, 0.0, 0.0), solid(0.0, 0.0, 1.0)
+WHITE, BLACK = rgba(1, 1, 1), rgba(0, 0, 0)
+
+
+def alias(number: int) -> dict[str, str]:
+    return {"type": "VARIABLE_ALIAS", "id": f"VariableID:{number}:1"}
+
+
+def shape(node_id: str = "1:2", kind: str = "RECTANGLE", **overrides: Any) -> dict[str, Any]:
+    return {
+        "id": node_id, "name": "Target", "type": kind,
+        "absoluteBoundingBox": box(20, 30, 100, 50), "fills": [RED], **overrides,
+    }
+
+
+def vector(node_id: str, **overrides: Any) -> dict[str, Any]:
+    return shape(
+        node_id, "VECTOR",
+        **{"name": "Vector", "absoluteBoundingBox": box(20, 30, 12, 12), **overrides},
+    )
+
+
+def gradient(*handles: tuple[float, float], **overrides: Any) -> dict[str, Any]:
+    return {
+        "type": "GRADIENT_LINEAR",
+        "gradientHandlePositions": [{"x": x, "y": y} for x, y in handles],
+        "gradientStops": [
+            {"position": 0.0, "color": BLACK}, {"position": 1.0, "color": WHITE},
+        ],
+        **overrides,
+    }
+
+
+def label(node_id: str, characters: str, **overrides: Any) -> dict[str, Any]:
+    return text_node(node_id, characters, absoluteBoundingBox=box(20, 30, 60, 20), **overrides)
+
+
+class LineTestCase(unittest.TestCase):
+    maxDiff = None
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def bundle(self, *children: dict[str, Any], names: dict[str, str] | None = None, **screen: Any) -> Path:
+        document = frame_node(
+            "1:1", name="Screen", children=list(children),
+            **{"absoluteBoundingBox": box(0, 0, 400, 800), **screen},
+        )
+        defs = None
+        if names:
+            defs = self.root / "defs.json"
+            write_json(defs, {key: {"name": name} for key, name in names.items()})
+        DesignCompiler(
+            CompileOptions(
+                feature_id="lines", input_dir=None, output_dir=self.root / "bundle",
+                rest_input=write_rest_input(self.root, {"1:1": document}), variable_defs=defs,
+            )
+        ).compile()
+        return self.root / "bundle"
+
+    def spec(self, *children: dict[str, Any], options: dict[str, Any] | None = None, **kwargs: Any) -> str:
+        output = self.root / "spec.md"
+        export_design(self.bundle(*children, **kwargs), output, **(options or {}))
+        return output.read_text(encoding="utf-8")
+
+    def lines(self, *children: dict[str, Any], **kwargs: Any) -> list[str]:
+        """The lines under the screen's own, without the list marker."""
+
+        text = self.spec(*children, **kwargs).partition("## Layers\n\n")[2]
+        body = text.partition("\n\n## ")[0].rstrip().split("\n")[1:]
+        return [line[2:].replace("- ", "", 1) for line in body]
+
+    def line(self, node: dict[str, Any], **kwargs: Any) -> str:
+        return self.lines(node, **kwargs)[0]
+
+
+class WrongValueTest(LineTestCase):
+    """Values that were stated wrongly, or lost, in an earlier layout of the spec."""
+
+    def test_space_between_has_no_gap(self) -> None:
+        def row(align: str) -> dict[str, Any]:
+            return frame_node(
+                "1:2", name="Bar", layoutMode="HORIZONTAL", itemSpacing=8.0,
+                primaryAxisAlignItems=align,
+                children=[label("1:3", "One"), label("1:4", "Two")],
+            )
+
+        self.assertIn("row; gap 8;", self.line(row("MIN")))
+        self.assertIn("row; justify space-between;", self.line(row("SPACE_BETWEEN")))
+        export_design(self.root / "bundle", self.root / "spec.json", format="json")
+        element = read_json(self.root / "spec.json")["screens"][0]["elements"][1]
+        self.assertNotIn("columnGap", element["style"])
+
+    def test_a_gradient_is_measured_in_the_box_before_rotation(self) -> None:
+        fills = [gradient((0.0, 0.0), (1.0, 1.0))]
+        flat = shape(absoluteBoundingBox=box(0, 0, 200, 100), fills=fills)
+        css = "linear-gradient(116.57deg, #000000 0%, #FFFFFF 100%)"
+        self.assertIn(css, self.line(flat))
+        turned = shape(
+            absoluteBoundingBox=box(0, 0, 100, 200), fills=fills, rotation=-math.pi / 2
+        )
+        self.assertIn(f"background {css}; rotation 90deg of a 200×100 box", self.line(turned))
+        export_design(self.root / "bundle", self.root / "spec.json", format="json")
+        element = read_json(self.root / "spec.json")["screens"][0]["elements"][1]
+        self.assertNotIn("backgroundGradient", element["style"])
+        self.assertIn(css, element["specLine"])
+
+    def test_a_gradient_in_a_box_of_unknown_size_is_marked(self) -> None:
+        # At 45 degrees the outer box does not say how long the sides are.
+        node = shape(fills=[gradient((0.0, 0.0), (1.0, 1.0))], rotation=-math.pi / 4)
+        line = self.line(node)
+        self.assertIn("⚠ not expressed: linear gradient, stops #000000 0%, #FFFFFF 100%", line)
+        self.assertIn("on a rotated box whose own size is unknown", line)
+        self.assertNotIn("linear-gradient(", line)
+        # The evidence can also give the size outright.
+        self.assertIn("linear-gradient(", self.line({**node, "size": {"x": 80.0, "y": 61.0}}))
+
+    def test_a_range_that_resets_a_setting_says_so(self) -> None:
+        node = label(
+            "1:2", "A\nB", paragraphIndent=9.0, paragraphSpacing=12.0,
+            characterStyleOverrides=[0, 0, 1],
+            styleOverrideTable={
+                "1": {
+                    "fontWeight": 700, "paragraphIndent": 0.0, "paragraphSpacing": 0.0,
+                    "textDecoration": "NONE", "letterSpacing": 0.0,
+                }
+            },
+        )
+        node["style"]["textDecoration"] = "STRIKETHROUGH"
+        text, part = self.lines(node)
+        self.assertIn("line-through; paragraph spacing 12; first-line indent 9", text)
+        self.assertEqual(
+            part,
+            '  "B" → weight 700; tracking 0; no underline; paragraph spacing 0; '
+            "first-line indent 0",
+        )
+        export_design(self.root / "bundle", self.root / "spec.json", format="json")
+        element = read_json(self.root / "spec.json")["screens"][0]["elements"][1]
+        self.assertEqual(element["textRanges"][0]["style"]["paragraphSpacing"], 0)
+
+    def test_a_decoration_on_every_character_is_one_style(self) -> None:
+        node = label(
+            "1:2", "Sign up", characterStyleOverrides=[4] * 7,
+            styleOverrideTable={"4": {"textDecoration": "UNDERLINE"}},
+        )
+        self.assertEqual(
+            self.lines(node),
+            [
+                'text "Sign up" 60×20 at (20, 30): Pretendard 500 14/22.4; '
+                "tracking -0.35; #FFFFFF; underline (color not in REST data)"
+            ],
+        )
+
+    def test_the_variable_belongs_to_the_paint_it_is_shown_with(self) -> None:
+        node = shape(
+            fills=[
+                {**RED, "boundVariables": {"color": alias(1)}},
+                {**BLUE, "opacity": 0.5, "boundVariables": {"color": alias(2)}},
+            ],
+            boundVariables={"fills": [alias(1), alias(2)]},
+        )
+        names = {"VariableID:1:1": "red/500", "VariableID:2:1": "blue/500"}
+        self.assertIn(
+            "background top rgba(0, 0, 255, 0.5) (blue/500), below #FF0000 (red/500)",
+            self.line(node, names=names),
+        )
+        export_design(self.root / "bundle", self.root / "spec.json", format="json")
+        element = read_json(self.root / "spec.json")["screens"][0]["elements"][1]
+        self.assertNotEqual(element["designTokens"].get("backgroundColor"), "red/500")
+
+
+class VariableTest(LineTestCase):
+    NESTED = {
+        "rectangleCornerRadii": {
+            f"RECTANGLE_{corner}_CORNER_RADIUS": alias(3)
+            for corner in ("TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT")
+        },
+        "individualStrokeWeights": {
+            f"BORDER_{side}_WEIGHT": alias(4) for side in ("TOP", "RIGHT", "BOTTOM", "LEFT")
+        },
+        "size": {"x": alias(5), "y": alias(6)},
+        "somethingNew": {"INNER": {"DEEPER": alias(7)}},
+    }
+
+    def _node(self) -> dict[str, Any]:
+        return shape(
+            cornerRadius=8.0, strokes=[BLUE], strokeWeight=1.0,
+            fills=[
+                gradient(
+                    (0.5, 0.0), (0.5, 1.0),
+                    gradientStops=[
+                        {"position": 0.0, "color": BLACK, "boundVariables": {"color": alias(1)}},
+                        {"position": 1.0, "color": WHITE},
+                    ],
+                )
+            ],
+            boundVariables=self.NESTED,
+        )
+
+    def test_a_binding_is_never_a_gap(self) -> None:
+        bundle = self.bundle(self._node())
+        self.assertEqual(read_json(bundle / "property-accounting.json")["violations"], [])
+        result = export_design(bundle, self.root / "spec.md")
+        self.assertEqual(result["fidelity"]["notCompiled"], 0)
+        self.assertEqual(result["fidelity"]["unknownProperties"], 0)
+        self.assertEqual(result["notes"], [])
+
+    def test_unknown_names_are_in_one_table(self) -> None:
+        text = self.spec(self._node())
+        body, _, table = text.partition("## Variables\n")
+        self.assertNotIn("VariableID", body)
+        self.assertIn("- Variables (6): their names were not available", body)
+        for row in (
+            "| `VariableID:1:1` | #000000 | fill color | 1 |",
+            "| `VariableID:3:1` | 8 | radius | 1 |",
+            "| `VariableID:4:1` | 1 | border width | 1 |",
+            "| `VariableID:5:1` | 100 | width | 1 |",
+            "| `VariableID:6:1` | 50 | height | 1 |",
+        ):
+            self.assertIn(row, table)
+
+    def test_known_names_are_next_to_their_values(self) -> None:
+        names = {
+            f"VariableID:{number}:1": name
+            for number, name in enumerate(("ink", "", "corner/m", "line", "card/w", "card/h", "x"), 1)
+            if name
+        }
+        text = self.spec(self._node(), names=names)
+        line = next(line for line in text.splitlines() if '"Target"' in line)
+        self.assertIn("radius 8 (corner/m)", line)
+        self.assertIn("border 1 (line) solid #0000FF inside", line)
+        self.assertIn("#FFFFFF 100%) (ink)", line)
+        self.assertNotIn("VariableID", text)
+        self.assertNotIn("## Variables", text)
+
+    def test_names_on_text(self) -> None:
+        node = label(
+            "1:2", "Price", fills=[{**RED, "boundVariables": {"color": alias(1)}}],
+            boundVariables={"fontSize": [alias(2)], "fontFamily": [alias(3)]},
+        )
+        names = {"VariableID:1:1": "ink", "VariableID:2:1": "type/m", "VariableID:3:1": "sans"}
+        self.assertIn(
+            "Pretendard 500 14/22.4 (family sans, size type/m); tracking -0.35; #FF0000 (ink)",
+            self.line(node, names=names),
+        )
+
+    def test_a_variable_inside_a_text_range_counts(self) -> None:
+        stops = [{"position": 0.0, "color": BLACK, "boundVariables": {"color": alias(8)}}]
+        node = label(
+            "1:2", "AB", characterStyleOverrides=[0, 1],
+            styleOverrideTable={
+                "1": {"fills": [gradient((0.0, 0.0), (1.0, 0.0), gradientStops=stops)]}
+            },
+        )
+        self.assertIn("| `VariableID:8:1` | #000000 | fill color | 1 |", self.spec(node))
+
+
+class PaintTest(LineTestCase):
+    def test_what_cannot_be_seen_is_not_printed(self) -> None:
+        node = shape(
+            opacity=1.0, blendMode="NORMAL",
+            fills=[RED, solid(0, 0, 0, opacity=0.0), solid(0, 0, 0, visible=False)],
+            strokes=[BLUE], strokeWeight=0.0,
+            effects=[{"type": "DROP_SHADOW", "visible": True, "radius": 4, "color": rgba(0, 0, 0, 0)}],
+            constraints={"horizontal": "LEFT", "vertical": "TOP"},
+        )
+        self.assertEqual(
+            self.line(node), 'rectangle "Target" 100×50 at (20, 30): background #FF0000'
+        )
+
+    def test_image_over_color(self) -> None:
+        image = {"type": "IMAGE", "imageRef": "abc", "scaleMode": "FIT", "opacity": 0.2}
+        text = self.spec(shape(fills=[RED, image]))
+        self.assertIn(
+            "background top image fill contain (imageRef abc, opacity 0.2), below #FF0000; `1:2`",
+            text,
+        )
+        self.assertIn("- Layers filled with an image (1): `1:2`.", text)
+
+    def test_borders(self) -> None:
+        node = shape(strokes=[BLUE], strokeWeight=2.0, strokeAlign="CENTER")
+        self.assertIn("border 2 solid #0000FF center", self.line(node))
+        sides = {"top": 0.0, "right": 0.0, "bottom": 1.5, "left": 0.0}
+        self.assertIn(
+            "border-bottom 1.5 solid #0000FF outside",
+            self.line({**node, "individualStrokeWeights": sides, "strokeAlign": "OUTSIDE"}),
+        )
+        self.assertIn(
+            "border 1 0 1.5 0 solid #0000FF outside",
+            self.line(
+                {**node, "individualStrokeWeights": {**sides, "top": 1.0}, "strokeAlign": "OUTSIDE"}
+            ),
+        )
+
+    def test_opacity_is_its_own_phrase(self) -> None:
+        node = shape(fills=[{**RED, "opacity": 0.5}], opacity=0.5)
+        self.assertTrue(
+            self.line(node).endswith("background rgba(255, 0, 0, 0.5); opacity 0.5")
+        )
+
+    def test_mask_and_blend_mode(self) -> None:
+        mask = shape("1:2", isMask=True, name="Window")
+        photo = shape("1:3", blendMode="LINEAR_BURN")
+        first, second = self.lines(mask, photo)
+        self.assertIn(
+            "⚠ not expressed: mask (ALPHA): paints nothing itself, and cuts the layers "
+            "after it in the same parent to its shape; `1:2`",
+            first,
+        )
+        self.assertIn("⚠ not expressed: blend mode LINEAR_BURN; `1:3`", second)
+
+    def test_grid(self) -> None:
+        node = frame_node(
+            "1:2", name="Board", layoutMode="GRID", gridColumnCount=2, gridRowCount=1,
+            gridColumnGap=12.0, gridColumnsSizing="repeat(2,minmax(0,1fr))",
+            children=[label("1:3", "A", gridColumnAnchorIndex=1, gridRowAnchorIndex=0)],
+        )
+        text = self.spec(node)
+        self.assertIn("grid; columns repeat(2,minmax(0,1fr)); rows 1; column-gap 12", text)
+        self.assertIn("grid-column 2; grid-row 1", text)
+        # The spec can say these, so here they are not unknown.
+        self.assertNotIn("Unknown", text)
+
+
+class TextTest(LineTestCase):
+    def test_a_font_with_its_own_line_height(self) -> None:
+        node = label("1:2", "Hi")
+        node["style"].update(
+            lineHeightUnit="INTRINSIC_%", lineHeightPx=16.8, letterSpacing=0.0, fontSize=14.0
+        )
+        self.assertEqual(
+            self.line(node),
+            'text "Hi" 60×20 at (20, 30): Pretendard 500 14/normal (16.8); #FFFFFF',
+        )
+
+    def test_alignment_only_where_it_shows(self) -> None:
+        node = label("1:2", "Hi")
+        node["style"].update(
+            textAlignHorizontal="CENTER", textAlignVertical="CENTER", textAutoResize="WIDTH_AND_HEIGHT"
+        )
+        self.assertNotIn("align", self.line(node))
+        node["style"]["textAutoResize"] = "NONE"
+        node["absoluteBoundingBox"] = box(20, 30, 200, 48)
+        self.assertIn("text-align center; vertical-align middle", self.line(node))
+
+    def test_a_range_is_quoted_exactly(self) -> None:
+        node = label(
+            "1:2", "Help? Contact support", characterStyleOverrides=[0] * 6 + [2] * 15,
+            styleOverrideTable={"2": {"fontFamily": "Nunito", "fontWeight": 600, "fills": [BLUE]}},
+        )
+        self.assertEqual(self.lines(node)[1], '  "Contact support" → Nunito 600; #0000FF')
+
+    def test_a_repeated_word_says_which_one(self) -> None:
+        node = label(
+            "1:2", "no no", characterStyleOverrides=[0, 0, 0, 1, 1],
+            styleOverrideTable={"1": {"fontWeight": 700}},
+        )
+        self.assertEqual(
+            self.lines(node)[1], '  "no" (characters 4–5 of the string) → weight 700'
+        )
+
+    def test_lists_and_truncation(self) -> None:
+        node = label("1:2", "One\nTwo", lineTypes=["UNORDERED", "UNORDERED"], lineIndentations=[1, 1])
+        node["style"].update(textTruncation="ENDING", maxLines=2)
+        text = self.spec(node)
+        self.assertIn("bullet list", text)
+        self.assertIn("cut off with an ellipsis after 2 lines", text)
+        self.assertIn("The markers of a bullet or numbered list are not part of the string.", text)
+
+
+class GraphicTest(LineTestCase):
+    def test_an_icon_is_one_line(self) -> None:
+        icon = frame_node(
+            "1:2", name="Bell", absoluteBoundingBox=box(20, 30, 24, 24),
+            children=[
+                vector("1:3"),
+                vector("1:4", fills=[], strokes=[BLUE], strokeWeight=1.5),
+                vector("1:5", visible=False),
+            ],
+        )
+        text = self.spec(icon)
+        self.assertIn(
+            '- graphic "Bell" 24×24 at (20, 30): #FF0000; stroke #0000FF 1.5; export `1:2`', text
+        )
+        self.assertIn("- Graphics to export from Figma (1): `1:2` Bell.", text)
+        self.assertNotIn("1:3", text)
+
+    def test_a_container_that_paints_a_box_keeps_it(self) -> None:
+        button = frame_node(
+            "1:2", name="Close", absoluteBoundingBox=box(20, 30, 40, 40), fills=[RED],
+            cornerRadius=20.0, children=[vector("1:3")],
+        )
+        first, second = self.lines(button)
+        self.assertEqual(first, 'frame "Close" 40×40 at (20, 30): background #FF0000; radius 20')
+        self.assertEqual(second, "  graphic 12×12 at (20, 30): #FF0000; export `1:3`")
+
+    def test_two_icons_in_a_row_stay_two(self) -> None:
+        row = frame_node(
+            "1:2", name="Tools", absoluteBoundingBox=box(20, 30, 60, 24), layoutMode="HORIZONTAL",
+            itemSpacing=12.0, children=[
+                vector("1:3"), vector("1:4", absoluteBoundingBox=box(36, 30, 12, 12)),
+            ],
+        )
+        text = self.spec(row)
+        self.assertIn("- Graphics to export from Figma (2): `1:3`, `1:4`.", text)
+        self.assertIn("same as above at (36, 30); ids: `1:4`", text)
+
+    def test_a_line_and_a_full_ellipse_are_css(self) -> None:
+        rule = {
+            "id": "1:2", "name": "Line 1", "type": "LINE", "strokes": [BLUE], "strokeWeight": 1.0,
+            "absoluteBoundingBox": box(0, 10, 200, 0),
+        }
+        dot = shape("1:3", "ELLIPSE", name="Ellipse 2", absoluteBoundingBox=box(0, 20, 8, 8))
+        self.assertEqual(
+            self.lines(rule, dot),
+            ["line 200×0 at (0, 10): 1 solid #0000FF", "ellipse 8×8 at (0, 20): background #FF0000"],
+        )
+
+    def test_one_component_used_twice_is_exported_once(self) -> None:
+        def star(number: int, color: dict[str, Any]) -> dict[str, Any]:
+            return {
+                **frame_node(
+                    f"2:{number}", name="Rating", absoluteBoundingBox=box(20 * number, 30, 16, 16),
+                    componentId="9:9",
+                    children=[
+                        vector(
+                            f"I2:{number};9:10", fills=[color],
+                            absoluteBoundingBox=box(20 * number, 30, 16, 16),
+                        )
+                    ],
+                ),
+                "type": "INSTANCE",
+            }
+
+        text = self.spec(star(1, RED), label("1:3", "x"), star(2, RED), label("1:4", "y"), star(3, BLUE))
+        self.assertIn("- Graphics to export from Figma (2): `2:1` Rating ×2, `2:3` Rating.", text)
+
+    def test_an_outline_is_never_printed(self) -> None:
+        path = [{"path": "M0 0L12 12Z", "windingRule": "NONZERO"}]
+        node = vector("1:2", fillGeometry=path, strokeGeometry=path)
+        for options in ({}, {"all_properties": True}, {"format": "json"}):
+            self.assertNotIn("M0 0L12", self.spec(node, options=options))
+
+
+class ShorterTest(LineTestCase):
+    def test_a_wrapper_that_says_nothing_is_merged(self) -> None:
+        node = frame_node(
+            "1:2", name="Wrap", absoluteBoundingBox=box(20, 30, 100, 50), children=[shape("1:3")]
+        )
+        self.assertEqual(
+            self.lines(node), ['rectangle "Target" 100×50 at (20, 30): background #FF0000']
+        )
+        # With something of its own it stays.
+        self.assertEqual(len(self.lines({**node, "opacity": 0.5})), 2)
+
+    def test_hidden_layers_are_named_at_their_parent(self) -> None:
+        node = frame_node(
+            "1:2", name="Head", fills=[RED],
+            children=[
+                label("1:3", "Now"), label("1:4", "Old", visible=False),
+                vector("1:5", name="Icon", visible=False), vector("1:6", name="Icon", visible=False),
+            ],
+        )
+        self.assertIn('  hidden, not drawn: "Old", "Icon" ×2 (3)', self.lines(node))
+
+    def test_repeats(self) -> None:
+        def card(number: int, title: str, color: dict[str, Any] = RED) -> dict[str, Any]:
+            y = 60.0 * number
+            return frame_node(
+                f"3:{number}", name="Card", absoluteBoundingBox=box(0, y, 300, 50), fills=[color],
+                children=[
+                    text_node(f"3:{number}1", title, absoluteBoundingBox=box(10, y + 10, 80, 20))
+                ],
+            )
+
+        lines = self.lines(
+            card(0, "One"), card(1, "One"), card(2, "One"), card(3, "Two"), card(4, "Two", BLUE)
+        )
+        self.assertEqual(lines[2], "same as above at (0, 60), (0, 120)")
+        self.assertEqual(lines[3], 'same as above at (0, 180); texts: "Two"')
+        # Another color is another layer.
+        self.assertIn("background #0000FF", lines[4])
+
+    def test_every_hidden_layer_and_default_is_there_on_request(self) -> None:
+        node = frame_node(
+            "1:2", name="Head", itemSpacing=0.0,
+            children=[label("1:3", "Old", visible=False), shape("1:4")],
+        )
+        text = self.spec(node, options={"all_properties": True})
+        self.assertIn('- text "Old" 60×20 at (20, 30): hidden, not drawn', text)
+        self.assertIn("itemSpacing: 0.0", text)
+        self.assertIn('fills: [{"type": "SOLID"', text)
+
+    def test_the_spec_is_written_from_the_bundle_alone(self) -> None:
+        bundle = self.bundle(shape())
+        screen = json.loads((bundle / "screens" / "1-1.json").read_text(encoding="utf-8"))
+        self.assertEqual(screen["elements"][1]["figma"]["fills"], [RED])
+
+
+if __name__ == "__main__":
+    unittest.main()

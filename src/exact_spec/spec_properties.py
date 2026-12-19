@@ -73,13 +73,20 @@ NON_VISUAL_KEYS = frozenset(
         "explicitVariableModes",
         "exportSettings",
         "layoutGrids",
+        # keeps the layer from being moved by accident in the editor
+        "locked",
         "measurements",
         "pluginData",
         "sharedPluginData",
     }
 )
 
-VISUAL_KEYS = frozenset(
+# Vector outlines. Visual, but a spec cannot hold them: the picture is exported.
+OUTLINE_KEYS = frozenset(
+    {"fillGeometry", "strokeGeometry", "vectorNetwork", "vectorPaths"}
+)
+
+VISUAL_KEYS = OUTLINE_KEYS | frozenset(
     {
         # geometry and transform
         "arcData",
@@ -87,17 +94,13 @@ VISUAL_KEYS = frozenset(
         "constraints",
         "cornerSmoothing",
         "count",
-        "fillGeometry",
         "fillOverrideTable",
         "preserveRatio",
         "relativeTransform",
         "rotation",
         "size",
         "starInnerScale",
-        "strokeGeometry",
         "targetAspectRatio",
-        "vectorNetwork",
-        "vectorPaths",
         # paint and stroke
         "background",
         "backgroundColor",
@@ -161,6 +164,9 @@ NON_VISUAL_STYLE_KEYS = frozenset(
         "lineHeightPercent",
         "lineHeightPercentFontSize",
         "lineHeightUnit",
+        # says that the style differs from a named text style; the differing
+        # values are there as values
+        "isOverrideOverTextStyle",
     }
 )
 VISUAL_STYLE_KEYS = frozenset(
@@ -440,7 +446,7 @@ def _shape(
         f"{key} ({len(node[key])} path{'s' if len(node[key]) != 1 else ''})"
         if isinstance(node[key], list)
         else key
-        for key in ("fillGeometry", "strokeGeometry", "vectorNetwork", "vectorPaths")
+        for key in sorted(OUTLINE_KEYS)
         if node.get(key)
     ]
     paints_something = visible_paints(node.get("fills")) or visible_paints(
@@ -773,7 +779,8 @@ def _text_ranges(node: dict[str, Any], detail: SpecDetail) -> None:
             )
         )
     base = node.get("style")
-    base = base if isinstance(base, dict) else {}
+    # Figma reports some text settings on the node, some inside `style`.
+    base = {**node, **(base if isinstance(base, dict) else {})}
     start = 0
     while start < len(overrides):
         style_id = overrides[start]
@@ -852,6 +859,11 @@ def _range_style(
     _type_style(override, detail, sized=True)
     if override.get("italic") is False and base.get("italic") is True:
         style["fontStyle"] = "normal"
+    for key in sorted(VISUAL_STYLE_KEYS - {"fontStyle", "italic"}):
+        # Back to the default inside a text that has another value.
+        value = override.get(key)
+        if value is not None and key not in style and base.get(key) not in (None, value):
+            style[key] = _plain(value)
     paints = visible_paints(override.get("fills"))
     for index, paint in paints:
         if paint.get("type") == "SOLID" and paint_hex(paint) is not None:
@@ -904,18 +916,20 @@ def variable_aliases(node: dict[str, Any]) -> list[tuple[str, str]]:
         if isinstance(holder, dict):
             add(path, holder.get("boundVariables"))
 
-    bound("", node)
-    for key in ("fills", "strokes", "effects"):
-        for index, item in enumerate(_as_list(node.get(key))):
-            bound(f"{key}[{index}]", item)
+    def painted(path: str, paints: Any) -> None:
+        for index, item in enumerate(_as_list(paints)):
+            bound(f"{path}[{index}]", item)
             if isinstance(item, dict):
                 for stop, value in enumerate(_as_list(item.get("gradientStops"))):
-                    bound(f"{key}[{index}].gradientStops[{stop}]", value)
+                    bound(f"{path}[{index}].gradientStops[{stop}]", value)
+
+    bound("", node)
+    for key in ("fills", "strokes", "effects"):
+        painted(key, node.get(key))
     table = node.get("styleOverrideTable")
     if isinstance(table, dict):
         for style_id, override in table.items():
             bound(f"styleOverrideTable.{style_id}", override)
             if isinstance(override, dict):
-                for index, paint in enumerate(_as_list(override.get("fills"))):
-                    bound(f"styleOverrideTable.{style_id}.fills[{index}]", paint)
+                painted(f"styleOverrideTable.{style_id}.fills", override.get("fills"))
     return found

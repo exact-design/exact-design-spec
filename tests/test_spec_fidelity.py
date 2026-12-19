@@ -1,11 +1,9 @@
-"""spec.md must not be silent about what the compiler could not express.
+"""What a spec does with values it cannot express, and properties it does not know.
 
-The compiler records known-but-uncompilable values (a radial gradient, a blend
-mode) in `propertyAccounting.unsupported` without raising a violation, so a
-spec built only from `style` reads as if the gradient never existed. These
-tests hold the export to saying so: per node, in a Fidelity summary at the
-top, and by refusing to export a bundle whose accounting has violations
-unless the caller asks for an incomplete spec on purpose.
+Both are shown on their layer behind a `⚠`, counted at the top of the document,
+and neither stops the export: the person who asked for a spec gets one, with
+its gaps in sight. The gates are stricter, and stay so: the same bundle keeps
+its accounting violations, and the accounting gate still fails on them.
 """
 
 from __future__ import annotations
@@ -20,7 +18,8 @@ from typing import Any
 
 from exact_spec.cli import main
 from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import AccountingViolationsError, export_design
+from exact_spec.design_export import export_design
+from exact_spec.util import read_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 
@@ -62,9 +61,11 @@ class SpecFidelityTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def _compile(self, *, violation: bool = False) -> Path:
+    def _compile(
+        self, document: dict[str, Any] | None = None, *, violation: bool = False
+    ) -> Path:
         rest_input = write_rest_input(
-            self.root, {"1:1": _document(violation=violation)}
+            self.root, {"1:1": document or _document(violation=violation)}
         )
         bundle = self.root / "bundle"
         DesignCompiler(
@@ -82,34 +83,29 @@ class SpecFidelityTest(unittest.TestCase):
         export_design(bundle, output, **kwargs)
         return output.read_text(encoding="utf-8")
 
-    def test_unsupported_values_are_marked_on_their_node(self) -> None:
-        spec = self._spec(self._compile())
-        lines = spec.splitlines()
-        screen = next(i for i, line in enumerate(lines) if line.startswith("- **") and "`1:1`" in line)
-        marked = [line for line in lines[screen : screen + 6] if "⚠ Not compiled" in line]
-        self.assertTrue(any("fills" in line and "GRADIENT_RADIAL" in line for line in marked), marked)
-        self.assertTrue(any("blendMode" in line and "MULTIPLY" in line for line in marked), marked)
-        self.assertTrue(all(line.rstrip().endswith("see evidence") for line in marked))
-        icon = next(i for i, line in enumerate(lines) if "- **" in line and "`1:3`" in line)
-        self.assertIn("⚠ Not compiled", lines[icon + 1])
+    def _line(self, spec: str, part: str) -> str:
+        return next(line for line in spec.splitlines() if part in line)
+
+    def test_a_value_without_css_is_marked_on_its_line(self) -> None:
+        line = self._line(self._spec(self._compile()), '- frame "Screen"')
+        # One stop and no handles: there is no gradient to write.
+        self.assertIn(
+            "⚠ not expressed: radial gradient, stops #FFFFFF 0%, handles not given", line
+        )
+        self.assertIn("mix-blend-mode multiply", line)
+        # Whoever wants the raw value has to find the node.
+        self.assertTrue(line.endswith("; `1:1`"))
 
     def test_a_clean_node_gets_no_warning(self) -> None:
         spec = self._spec(self._compile())
-        text = next(i for i, line in enumerate(spec.splitlines()) if "- **" in line and "`1:2`" in line)
-        self.assertNotIn("⚠", spec.splitlines()[text + 1])
+        self.assertNotIn("⚠", self._line(spec, '- text "Hello"'))
+        self.assertNotIn("⚠", self._line(spec, '- graphic 16×16'))
 
-    def test_fidelity_summary_leads_the_document_with_counts(self) -> None:
-        spec = self._spec(self._compile())
-        rest = spec.partition("## Fidelity")[2]
-        self.assertTrue(rest, "no Fidelity section")
-        # The summary comes before any screen section.
-        self.assertLess(spec.index("## Fidelity"), spec.index("## Screen"))
-        section = rest.split("\n## ", 1)[0]
-        self.assertRegex(section, r"- Compiled: \d+ property kinds across 3 nodes")
-        self.assertRegex(section, r"- Not compiled: 3\b")
-        self.assertRegex(section, r"- Preserved opaque: \d+ property kinds")
-        self.assertRegex(section, r"- Accounting violations: 0\b")
-        self.assertIn("`1:1` fills", section)
+    def test_the_count_leads_the_document(self) -> None:
+        head = self._spec(self._compile()).partition("## Layers")[0]
+        self.assertIn("- ⚠ Layers with a value this version cannot express (1)", head)
+        self.assertIn("`rest/nodes/1-1.json`", head)
+        self.assertNotIn("unknown to this version", head)
 
     def test_json_export_carries_the_same_fidelity(self) -> None:
         bundle = self._compile()
@@ -119,47 +115,53 @@ class SpecFidelityTest(unittest.TestCase):
         self.assertEqual(len(fidelity["notCompiled"]), 3)
         self.assertEqual(fidelity["accountingViolations"], [])
 
-    def test_excluding_a_subtree_does_not_report_its_gaps(self) -> None:
-        bundle = self._compile()
-        spec = self._spec(bundle, exclude_names=["Icon"])
-        self.assertRegex(spec, r"- Not compiled: 2\b")
-
-    def test_violations_refuse_the_export_and_write_nothing(self) -> None:
+    def test_an_unknown_property_is_shown_raw_and_counted(self) -> None:
         bundle = self._compile(violation=True)
         output = self.root / "spec.md"
-        with self.assertRaises(AccountingViolationsError) as raised:
-            export_design(bundle, output)
-        self.assertIn("quantumFillMode", str(raised.exception))
-        self.assertIn("--allow-incomplete", str(raised.exception))
-        self.assertFalse(output.exists())
-
-    def test_allow_incomplete_lists_the_violations_in_the_spec(self) -> None:
-        spec = self._spec(self._compile(violation=True), allow_incomplete=True)
-        self.assertRegex(spec, r"- Accounting violations: 1 — \*\*this spec is incomplete")
-        self.assertIn("`1:1` quantumFillMode: unknown canonical property", spec)
-        self.assertIn("⚠ Accounting violation: quantumFillMode", spec)
-
-    def test_cli_exits_2_with_a_clear_message_unless_allowed(self) -> None:
-        bundle = self._compile(violation=True)
-        output = self.root / "spec.md"
-        err = io.StringIO()
-        with redirect_stderr(err), redirect_stdout(io.StringIO()):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
             code = main(["export-design", "--bundle", str(bundle), "--output", str(output)])
-        self.assertEqual(code, 2)
-        self.assertIn("accounting violation", err.getvalue())
-        self.assertFalse(output.exists())
-
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = main(
-                [
-                    "export-design", "--bundle", str(bundle),
-                    "--output", str(output), "--allow-incomplete",
-                ]
-            )
         self.assertEqual(code, 0)
-        self.assertTrue(output.exists())
-        self.assertEqual(json.loads(out.getvalue())["fidelity"]["accountingViolations"], 1)
+        self.assertIn("1 properties unknown to this version (quantumFillMode)", err.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["fidelity"]["unknownProperties"], 1)
+        spec = output.read_text(encoding="utf-8")
+        head, _, body = spec.partition("## Layers")
+        self.assertIn("- ⚠ Properties unknown to this version (1): quantumFillMode.", head)
+        self.assertIn(
+            '  - ⚠ Unknown to this version: quantumFillMode = "SUPERPOSED"; `1:1`', body
+        )
+
+    def test_a_long_unknown_value_is_cut_and_says_so(self) -> None:
+        document = _document()
+        document["fills"][0]["prismMap"] = {"facets": list(range(200))}
+        spec = self._spec(self._compile(document))
+        line = self._line(spec, "Unknown to this version: fills[].prismMap")
+        self.assertIn('{"facets": [0, 1, 2', line)
+        self.assertRegex(line, r"… \(cut at 200 of \d+ characters\); `1:1`$")
+
+    def test_the_json_export_counts_unknown_properties(self) -> None:
+        bundle = self._compile(violation=True)
+        output = self.root / "spec.json"
+        export_design(bundle, output, format="json")
+        fidelity = read_json(output)["fidelity"]
+        self.assertEqual(
+            fidelity["unknownProperties"],
+            [{"screenNodeId": "1:1", "property": "quantumFillMode", "layers": 1}],
+        )
+        self.assertEqual(len(fidelity["accountingViolations"]), 1)
+
+    def test_the_bundle_keeps_the_violation_for_the_gates(self) -> None:
+        bundle = self._compile(violation=True)
+        accounting = read_json(bundle / "property-accounting.json")
+        self.assertEqual(
+            accounting["violations"],
+            [
+                {
+                    "screenNodeId": "1:1", "nodeId": "1:1", "key": "quantumFillMode",
+                    "reason": "unknown canonical property",
+                }
+            ],
+        )
 
     def test_bundle_without_accounting_says_it_cannot_account(self) -> None:
         bundle = self.root / "bundle"
@@ -178,7 +180,8 @@ class SpecFidelityTest(unittest.TestCase):
             )
         )
         spec = self._spec(bundle)
-        self.assertIn("no per-property accounting", spec)
+        self.assertIn("⚠ This screen has no REST evidence", spec)
+        self.assertIn("_This screen has no layers in this spec._", spec)
 
 
 if __name__ == "__main__":

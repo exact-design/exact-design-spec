@@ -66,11 +66,11 @@ def load_selection(
     def selected(item: dict[str, Any]) -> bool:
         return not wanted or item.get("nodeId") in wanted
 
-    violations: dict[Any, int] = {}
+    unknown: dict[Any, int] = {}
     accounting = manifest.get("propertyAccounting")
     for violation in (accounting or {}).get("violations") or []:
         screen_id = violation.get("screenNodeId")
-        violations[screen_id] = violations.get(screen_id, 0) + 1
+        unknown[screen_id] = unknown.get(screen_id, 0) + 1
     problems = [
         {
             "nodeId": item.get("nodeId"),
@@ -83,10 +83,10 @@ def load_selection(
         {
             "nodeId": item.get("nodeId"),
             "name": item.get("name"),
-            "problem": f"{violations[item.get('nodeId')]} accounting violation(s)",
+            "problem": f"{unknown[item.get('nodeId')]} properties unknown to this version",
         }
         for item in items
-        if not selected(item) and violations.get(item.get("nodeId"))
+        if not selected(item) and unknown.get(item.get("nodeId"))
     ]
     return Selection(
         manifest=manifest,

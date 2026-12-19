@@ -5,32 +5,29 @@ split across a manifest and one JSON file per screen. That is the right shape
 for `validate` and the wrong shape for a person who wants to say "build this"
 and paste something.
 
-So this flattens the same evidence into one readable document. It invents
-nothing and drops nothing measurable -- every position, size, colour and string
-here came out of Figma through the collector and compiler, which is the whole
-reason a spec written this way is worth more than a screenshot and a
-description. What it adds is the structure a reader needs: the element tree in
-parent/child order, each node's copy attached to the node that shows it, and
-the hidden layers marked as "must not render" rather than silently dropped.
+So this writes the same evidence as one readable document. It invents nothing:
+every position, size, color and string here came out of Figma through the
+collector and compiler, which is the whole reason a spec written this way is
+worth more than a screenshot and a description. The layers themselves are
+written by `spec_lines`, one line each; this module adds what a reader needs
+before them -- what to export, what is missing, how to read the lines.
 
 Whatever it cannot say is said to be missing: a screen that was never
-collected, a value that was not compiled, a variable with no known name, text
-that could not be read.
+collected, a value CSS has no words for, a property this version does not
+know, text that could not be read.
 
 This is a one-way export. Nothing here is gated, and using it does not oblige
-anyone to run a verification afterwards -- the node ids are carried along so
-that staying with the harness remains possible, not so that it is required.
+anyone to run a verification afterwards.
 """
 
 from __future__ import annotations
 
-import json
-import unicodedata
+import re
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .bundle import (
-    ExportRefused,
     Selection,
     copy_entries,
     describe_screen,
@@ -38,63 +35,22 @@ from .bundle import (
     require_complete,
     unreadable_text_ids,
 )
+from .css_values import fmt
+from .spec_lines import (
+    GRID_KEYS,
+    NO_VALUE,
+    Line,
+    Options,
+    ScreenWriter,
+    raw_json,
+    render,
+)
+from .spec_properties import visible_paints
+from .spec_tree import READ_STYLE_KEYS, Node, style_variables
 from .util import resolve_output_file, write_json
 
 
 FORMATS = ("md", "json")
-
-# Properties whose absence and whose zero mean the same thing to whoever
-# builds this. The compiler records them either way because a gate has to
-# compare them; a reader drowning in `paddingTop: 0` learns nothing from them.
-# Omitting these is stated in the document header, and `--all-properties`
-# turns it off. The JSON export never omits anything.
-ZERO_IS_ABSENT = frozenset(
-    {
-        "borderBottomWidth",
-        "borderLeftWidth",
-        "borderRadius",
-        "borderRightWidth",
-        "borderTopWidth",
-        "borderWidth",
-        "columnGap",
-        "letterSpacing",
-        "paddingBottom",
-        "paddingLeft",
-        "paddingRight",
-        "paddingTop",
-        "rowGap",
-    }
-)
-
-
-def _is_noise(key: str, value: Any) -> bool:
-    if isinstance(value, (list, dict)) and not value:
-        return True
-    if key in ZERO_IS_ABSENT and isinstance(value, (int, float)):
-        return not isinstance(value, bool) and value == 0
-    return False
-
-
-class AccountingViolationsError(ExportRefused):
-    """The bundle holds properties the compiler could not classify at all."""
-
-    def __init__(self, violations: list[dict[str, Any]]) -> None:
-        self.violations = violations
-        shown = "; ".join(
-            f'{item.get("screenNodeId")}/{item.get("nodeId")} '
-            f'{item.get("key")}: {item.get("reason")}'
-            for item in violations[:10]
-        )
-        more = (
-            f" (and {len(violations) - 10} more)" if len(violations) > 10 else ""
-        )
-        super().__init__(
-            f"refusing to export: {len(violations)} accounting violation(s) "
-            "mean Figma returned properties the compiler could not classify, "
-            "so the spec would silently omit them. Resolve them, or pass "
-            f"--allow-incomplete to export anyway and list them in the spec. "
-            f"{shown}{more}"
-        )
 
 
 def _accounting(screen: dict[str, Any]) -> dict[str, Any] | None:
@@ -225,15 +181,116 @@ def _property_kinds(screen: dict[str, Any]) -> tuple[set[str], set[str]]:
     return compiled, preserved
 
 
+def _tokens(element: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """The element's (variable ids, variable names) by compiled CSS property.
+
+    The gated contract keeps one color per box and the first variable of the
+    paint list, which belong to different paints when several are stacked. Here
+    the variable is the one on the paint whose color is shown.
+    """
+
+    ids = dict(element.get("tokenBindings") or {})
+    names = dict(element.get("resolvedTokens") or {})
+    fills = visible_paints((element.get("figma") or {}).get("fills"))
+    solids = [paint for _, paint in fills if paint.get("type") == "SOLID"]
+    if len(fills) > 1 and solids:
+        own = (solids[-1].get("boundVariables") or {}).get("color") or {}
+        for key in ("backgroundColor", "color"):
+            if key in ids and ids[key] != own.get("id"):
+                del ids[key]
+                names.pop(key, None)
+    return ids, names
+
+
 def _variables(element: dict[str, Any]) -> list[dict[str, Any]]:
     """Every variable bound on an element; `name` is None when unresolved."""
 
-    ids = element.get("tokenBindings") or {}
-    names = element.get("resolvedTokens") or {}
+    ids, names = _tokens(element)
     return [
         {"property": key, "variableId": ids.get(key), "name": names.get(key)}
         for key in {**ids, **names}
     ] + list(element.get("variableBindings") or [])
+
+
+def _variable_names(screens: list[dict[str, Any]]) -> dict[str, str]:
+    """Variable id -> name, for the ids whose name is known."""
+
+    names = {}
+    for screen in screens:
+        for element in _elements(screen):
+            resolved = element.get("resolvedTokens") or {}
+            for key, variable_id in style_variables(element).items():
+                if key in resolved:
+                    names[variable_id] = resolved[key]
+            for item in element.get("variableBindings") or []:
+                if item.get("name"):
+                    names[item["variableId"]] = item["name"]
+    return names
+
+
+# ---- what the compiler could not place ----------------------------------------
+
+
+def _is_binding(item: dict[str, Any]) -> bool:
+    """A variable binding names a value; it is never a missing one."""
+
+    key = str(item.get("key"))
+    return key.startswith("boundVariables.") or (
+        key == "boundVariables" and str(item.get("reason")).startswith("binding for ")
+    )
+
+
+def _values_at(holder: Any, path: str) -> list[Any]:
+    """Every value at an accounting path such as `fills[].gradientStops[].glow`."""
+
+    found = [holder]
+    for step in path.split("."):
+        key = step.rstrip("[]")
+        found = [item[key] for item in found if isinstance(item, dict) and key in item]
+        if step.endswith("[]"):
+            found = [item for items in found if isinstance(items, list) for item in items]
+    return found
+
+
+def _unknown_properties(screen: dict[str, Any]) -> dict[str, list[tuple[str, Any]]]:
+    """Node id -> (property path, raw value) of what no table here knows."""
+
+    sources = {element["nodeId"]: element.get("figma") for element in _elements(screen)}
+    unknown: dict[str, list[tuple[str, Any]]] = {}
+    for item in _tagged(screen, "violations"):
+        node_id, key = str(item.get("nodeId")), str(item.get("key"))
+        if _is_binding(item) or key in GRID_KEYS:
+            continue
+        listed = unknown.setdefault(node_id, [])
+        if key in (known for known, _ in listed):
+            continue
+        values = _values_at(sources.get(node_id), key)
+        listed.append((key, values[0] if len(values) == 1 else values or NO_VALUE))
+    return unknown
+
+
+def _gaps_without_source(screen: dict[str, Any]) -> dict[str, list[str]]:
+    """The compiler's own notes on elements that keep no Figma properties.
+
+    Bundles from an older version have only the compiled style, which cannot
+    show what was left out of it.
+    """
+
+    gaps: dict[str, list[str]] = {}
+    for element in _elements(screen):
+        if isinstance(element.get("figma"), dict):
+            continue
+        listed = gaps.setdefault(element["nodeId"], [])
+        listed.extend(
+            f"{key} {raw_json(value)}"
+            for key, value in sorted((element.get("style") or {}).items())
+            if value is not None and key not in READ_STYLE_KEYS
+        )
+    for key in ("unsupported", "specGaps"):
+        for item in _tagged(screen, key):
+            if str(item.get("nodeId")) in gaps and not _is_binding(item):
+                gaps[str(item["nodeId"])].append(f"{item.get('key')}: {item.get('reason')}")
+    return {node_id: list(dict.fromkeys(items)) for node_id, items in gaps.items() if items}
 
 
 def _fidelity(screens: list[dict[str, Any]]) -> dict[str, Any]:
@@ -257,9 +314,15 @@ def _fidelity(screens: list[dict[str, Any]]) -> dict[str, Any]:
             int((_accounting(screen) or {}).get("nodes") or 0) for screen in accounted
         ),
         "compiledProperties": len(compiled),
-        "notCompiled": gather("unsupported") + gather("specGaps"),
+        "notCompiled": [
+            item
+            for item in gather("unsupported") + gather("specGaps")
+            if not _is_binding(item)
+        ],
         "preservedOpaqueProperties": len(opaque),
-        "accountingViolations": gather("violations"),
+        "accountingViolations": [
+            item for item in gather("violations") if not _is_binding(item)
+        ],
         "imageFillsNotDownloaded": gather("unverifiedImageFills"),
         "unresolvedVariables": [
             {
@@ -288,18 +351,19 @@ def export_design(
     format: str = "md",
     screen_ids: list[str] | None = None,
     all_properties: bool = False,
+    node_ids: bool = False,
     exclude_names: list[str] | None = None,
     allow_incomplete: bool = False,
 ) -> dict[str, Any]:
     """Write one self-contained design spec for a whole bundle, or some screens.
 
     Refuses, unless ``allow_incomplete`` is set, when a selected screen was
-    never collected, when there is no screen at all, or when a selected screen
-    has accounting violations (properties Figma returned that the compiler
-    could not classify). With it set, the spec lists them.
+    never collected or when there is no screen at all. With it set, the spec
+    lists what is missing. A property this version does not know is no reason
+    to refuse: it is written raw on its layer and counted.
 
     The returned summary has a `notes` list: what the document says about its
-    own coverage, for a caller that only looks at the terminal.
+    own gaps, for a caller that only looks at the terminal.
     """
 
     if format not in FORMATS:
@@ -309,21 +373,41 @@ def export_design(
     require_complete(
         selection, filtered=bool(screen_ids), allow_incomplete=allow_incomplete
     )
-    violations = [
-        item for screen in selection.screens for item in _tagged(screen, "violations")
-    ]
-    if violations and not allow_incomplete:
-        raise AccountingViolationsError(violations)
-
+    options = Options(
+        node_ids=node_ids,
+        # The JSON export has one entry per layer, so nothing can be merged.
+        shorten=not all_properties and format == "md",
+        all_properties=all_properties and format == "md",
+    )
+    names = _variable_names(selection.screens)
     excluded_names = set(exclude_names or [])
     screens: list[dict[str, Any]] = []
+    writers: list[ScreenWriter] = []
     matched: set[str] = set()
     for screen in selection.screens:
-        kept, names = _without_excluded(screen, excluded_names)
+        kept, found = _without_excluded(screen, excluded_names)
         screens.append(kept)
-        matched |= names
+        matched |= found
+        writers.append(
+            ScreenWriter(
+                kept,
+                copy_entries(kept),
+                unreadable_text_ids(kept),
+                names,
+                # From the whole screen: leaving a layer out does not make its
+                # unknown property known.
+                _unknown_properties(screen),
+                options,
+                _gaps_without_source(kept),
+            )
+        )
     unmatched = sorted(excluded_names - matched)
     fidelity = _fidelity(screens)
+    fidelity["unknownProperties"] = [
+        {"screenNodeId": screen.get("nodeId"), "property": key, "layers": count}
+        for screen, writer in zip(screens, writers)
+        for key, count in writer.unknown_keys.items()
+    ]
     coverage = _coverage(selection)
 
     output_path = resolve_output_file(output_path)
@@ -331,7 +415,12 @@ def export_design(
         write_json(
             output_path,
             _json_document(
-                selection.manifest, screens, fidelity, coverage, sorted(excluded_names)
+                selection.manifest,
+                screens,
+                writers,
+                fidelity,
+                coverage,
+                sorted(excluded_names),
             ),
         )
     else:
@@ -340,9 +429,9 @@ def export_design(
             _markdown_document(
                 selection.manifest,
                 screens,
-                fidelity,
+                writers,
                 coverage,
-                all_properties=all_properties,
+                options=options,
                 excluded=(sorted(matched), unmatched),
             ),
             encoding="utf-8",
@@ -356,7 +445,12 @@ def export_design(
             "accountingViolations": len(fidelity["accountingViolations"]),
             "unresolvedVariables": len(fidelity["unresolvedVariables"]),
             "unreadableTextNodes": len(fidelity["unreadableTextNodes"]),
+            "unknownProperties": sum(
+                item["layers"] for item in fidelity["unknownProperties"]
+            ),
+            "layersNotFullyExpressed": sum(len(writer.warned) for writer in writers),
         },
+        "graphicsToExport": sum(len(writer.graphics) for writer in writers),
         "screens": len(screens),
         "screensInBundle": selection.total,
         "missingScreens": selection.missing,
@@ -365,8 +459,29 @@ def export_design(
         "format": format,
         "output": str(output_path),
         "notes": _coverage_lines(coverage, markdown=False)
-        + [f"--exclude {name!r} matched no layer" for name in unmatched],
+        + [f"--exclude {name!r} matched no layer" for name in unmatched]
+        + _gap_notes(fidelity),
     }
+
+
+def _gap_notes(fidelity: dict[str, Any]) -> list[str]:
+    notes = []
+    unknown = fidelity["unknownProperties"]
+    if unknown:
+        counts: dict[str, int] = {}
+        for item in unknown:
+            counts[item["property"]] = counts.get(item["property"], 0) + item["layers"]
+        listed = ", ".join(key + _times(count) for key, count in counts.items())
+        notes.append(
+            f"⚠ {sum(counts.values())} properties unknown to this version ({listed}). "
+            "The spec shows each one raw on its layer."
+        )
+    unreadable = len(fidelity["unreadableTextNodes"])
+    if unreadable:
+        notes.append(
+            f"⚠ {unreadable} text layer(s) could not be read; their copy is missing."
+        )
+    return notes
 
 
 # ---- coverage ---------------------------------------------------------------
@@ -386,31 +501,31 @@ def _coverage_lines(coverage: dict[str, Any], *, markdown: bool) -> list[str]:
     """Say what this spec does not cover, for the document and for stderr."""
 
     covered, total = coverage["screens"], coverage["screensInBundle"]
+    bullet, nested = ("- ", "  - ") if markdown else ("", "")
     lines = []
     if covered < total:
-        lines.append(f"This spec covers {covered} of {total} screens.")
-    bullet = "- " if markdown else ""
+        lines.append(f"{bullet}This spec covers {covered} of {total} screens.")
     if coverage["missingScreens"]:
         if markdown:
             lines.append(
-                "⚠ **This spec is incomplete.** These screens were requested but "
+                "- ⚠ **This spec is incomplete.** These screens were requested but "
                 "never collected, so nothing about them is below:"
             )
         lines.extend(
-            f"{bullet}missing screen {describe_screen(item)}: {item.get('reason')}"
+            f"{nested}missing screen {describe_screen(item)}: {item.get('reason')}"
             for item in coverage["missingScreens"]
         )
     if coverage["unselectedScreensWithProblems"]:
         if markdown:
-            lines.append("Screens left out of this spec that have problems of their own:")
+            lines.append("- Screens left out of this spec that have problems of their own:")
         lines.extend(
-            f"{bullet}screen {describe_screen(item)} is not in this spec, and is "
-            f"incomplete: {item['problem']}"
+            f"{nested}screen {describe_screen(item)} is not in this spec, and has a "
+            f"problem: {item['problem']}"
             for item in coverage["unselectedScreensWithProblems"]
         )
     if not coverage["collectionComplete"]:
         lines.append(
-            "⚠ The collection did not declare its evidence complete, without "
+            f"{bullet}⚠ The collection did not declare its evidence complete, without "
             "naming a missing screen."
         )
     return lines
@@ -419,494 +534,307 @@ def _coverage_lines(coverage: dict[str, Any], *, markdown: bool) -> list[str]:
 # ---- markdown ---------------------------------------------------------------
 
 
-def _quote(value: Any) -> str:
-    """A string as a JSON literal, with every invisible character escaped.
-
-    Plain JSON leaves a no-break space or a Unicode line separator as is,
-    where a reader cannot tell it from a space or does not see it at all.
-    """
-
-    return "".join(
-        json.dumps(character)[1:-1]
-        if character != " " and unicodedata.category(character) in _INVISIBLE
-        else character
-        for character in json.dumps(value, ensure_ascii=False)
-    )
-
-
-_INVISIBLE = frozenset({"Cc", "Cf", "Co", "Cs", "Zl", "Zp", "Zs"})
-
-
-def _inline(value: Any) -> str:
-    """A layer name on one line."""
-
-    return " ".join(str(value).split())
-
-
-def _children_by_parent(
-    screen: dict[str, Any],
-) -> tuple[dict[Any, list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Group elements under their parent, and return the roots.
-
-    An element whose `parentNodeId` names a node the screen does not contain is
-    a root here rather than being dropped: the compiler records the parent it
-    saw in Figma, and a subtree collected without its container is still part
-    of the design.
-    """
-
-    elements = _elements(screen)
-    known = {element["nodeId"] for element in elements}
-    children: dict[Any, list[dict[str, Any]]] = {}
-    roots: list[dict[str, Any]] = []
-    for element in elements:
-        parent = element.get("parentNodeId")
-        if parent and parent in known:
-            children.setdefault(parent, []).append(element)
-        else:
-            roots.append(element)
-    return children, roots
-
-
-def _format_value(value: Any) -> str:
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, ensure_ascii=False, sort_keys=True)
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return _inline(value)
-
-
-def _rect_text(element: dict[str, Any]) -> str:
-    rect = element.get("rect")
-    if not isinstance(rect, dict):
-        return "no position recorded"
-    parts = []
-    width, height = rect.get("width"), rect.get("height")
-    if width is not None or height is not None:
-        parts.append(
-            f"{_format_value(width) if width is not None else '?'}"
-            f"×{_format_value(height) if height is not None else '?'}"
-        )
-    x, y = rect.get("x"), rect.get("y")
-    if x is not None or y is not None:
-        parts.append(
-            f"at ({_format_value(x) if x is not None else '?'}, "
-            f"{_format_value(y) if y is not None else '?'})"
-        )
-    return " ".join(parts) or "no position recorded"
-
-
-def _style_lines(
-    style: Any, variables: list[dict[str, Any]], *, all_properties: bool
-) -> list[str]:
-    """One line per style value, then the variables no printed line carries."""
-
-    by_property = {item.get("property"): item for item in variables}
-    lines = []
-    printed = set()
-    for key, value in sorted((style if isinstance(style, dict) else {}).items()):
-        if value is None:
-            continue
-        variable = by_property.get(key)
-        if not all_properties and not variable and _is_noise(key, value):
-            continue
-        printed.add(key)
-        suffix = f"  ({_variable_text(variable)})" if variable else ""
-        lines.append(f"{key}: {_format_value(value)}{suffix}")
-    lines.extend(
-        f"{item.get('property')}: {_variable_text(item)}"
-        for item in variables
-        if item.get("property") not in printed
-    )
-    return lines
-
-
-def _variable_text(item: dict[str, Any]) -> str:
-    if item.get("name"):
-        return f"design token: {item['name']}"
-    return f"⚠ unresolved variable: {item.get('variableId')}"
-
-
-def _gap_line(kind: str, item: dict[str, Any]) -> str:
-    return f'⚠ {kind}: {item.get("key")} — {item.get("reason")}; see evidence'
-
-
-def _gaps_by_node(screen: dict[str, Any]) -> dict[str, list[str]]:
-    gaps: dict[str, list[str]] = {}
-
-    def add(kind: str, item: dict[str, Any]) -> None:
-        gaps.setdefault(str(item.get("nodeId")), []).append(_gap_line(kind, item))
-
-    for kind, key in (
-        ("Not compiled", "unsupported"),
-        ("Not compiled", "specGaps"),
-        ("Accounting violation", "violations"),
-    ):
-        for item in _tagged(screen, key):
-            add(kind, item)
-    for item in _tagged(screen, "unverifiedImageFills"):
-        add(
-            "Image fill not downloaded",
-            {
-                **item,
-                "key": "fills",
-                "reason": f'IMAGE fill (imageRef {item.get("imageRef")}) '
-                "was not fetched",
-            },
-        )
-    for node_id in unreadable_text_ids(screen):
-        add(
-            "Text not readable",
-            {
-                "nodeId": node_id,
-                "key": "characters",
-                "reason": "this text node came back without readable characters",
-            },
-        )
-    return gaps
-
-
-# Stated, never dropped: a layer hidden in the design is a requirement that the
-# implementation not paint it, and a reader who never sees it cannot honour
-# that. The last two are not switched off, they just paint nothing themselves.
-_HIDDEN_TEXT = "hidden in the design — must not render"
-_NON_RENDERING_TEXT = {
-    "mask": "a mask, paints nothing itself — must not render as a layer",
-    "boolean-operand": (
-        "an input of the boolean shape above — must not render as a layer"
+_HOW_TO_READ = (
+    "Values are copied from Figma. Sizes and positions are CSS px; (x, y) is "
+    "measured from the screen's top-left corner. Text is a JSON string: `\\n` is "
+    "a line break. After it come font, weight, size/line height and color. Later "
+    "layers are drawn on top of earlier ones."
+)
+_DEFAULTS = (
+    "Not printed, because it is the default: a fixed width or height (the size "
+    "says it), `align` and `justify` start, and gap, padding, radius or tracking "
+    "of 0."
+)
+# Said only when the word is used in this document.
+_WORDS = {
+    "repeat": (
+        "`same as above` repeats the previous layer at the same indentation, with "
+        "everything in it, moved to the new position. `texts` and `ids` after it "
+        "replace the strings and node ids inside, in order."
+    ),
+    "border-in-flow": (
+        "A border takes no room in Figma: padding is measured from the outer edge "
+        "of the box, as if the border were drawn over it."
+    ),
+    "rotation": (
+        "`rotation` is in CSS degrees. The size and position in front of it are "
+        "those of the upright box around the rotated layer."
+    ),
+    "outside": (
+        "`outside the visible area`: a parent cuts this layer off completely; it "
+        "shows only after scrolling."
+    ),
+    "list": "The markers of a bullet or numbered list are not part of the string.",
+    "drawn": (
+        "`drawn W×H at (x, y)` on a graphic is the area its picture covers when "
+        "that is larger than the layer, for example because of a shadow."
     ),
 }
 
 
-def _element_block(
-    element: dict[str, Any],
-    children: dict[Any, list[dict[str, Any]]],
-    copy: dict[str, list[dict[str, Any]]],
-    depth: int,
-    *,
-    all_properties: bool,
-    gaps: dict[str, list[str]],
-) -> list[str]:
-    pad = "  " * depth
-    node_id = element["nodeId"]
-    name = _inline(element.get("name") or "(unnamed)")
-    kind = element.get("figmaType") or element.get("type") or "node"
-    hidden = _is_hidden(element)
-    header = f"{pad}- **{name}** `{node_id}` · {kind} · {_rect_text(element)}"
-    if hidden:
-        reason = _NON_RENDERING_TEXT.get(element.get("hiddenReason"), _HIDDEN_TEXT)
-        header += f" · **{reason}**"
-    lines = [header]
+def _inline(value: Any) -> str:
+    """A name on one line."""
 
-    # Values the compiler knew about but could not express. Stated on the
-    # node, because a spec that stays silent about a gradient it could not
-    # compile tells the implementer there was none.
-    lines.extend(f"{pad}  - {line}" for line in gaps.get(node_id, []))
-
-    for text in copy.get(node_id, []):
-        prop = text.get("property", "textContent")
-        label = "text" if prop == "textContent" else prop
-        lines.append(f'{pad}  - {label}: {_quote(text.get("value"))}')
-
-    variables = _variables(element)
-    if not hidden or all_properties:
-        omitted = element.get("specOmittedStyle") or []
-        style = {
-            key: value
-            for key, value in (
-                element.get("hiddenStyle" if hidden else "style") or {}
-            ).items()
-            if key not in omitted
-        }
-        sections = (
-            (
-                "style (hidden layer)" if hidden else "style",
-                _style_lines(style, variables, all_properties=all_properties),
-            ),
-            (
-                "also set in Figma",
-                [
-                    f"{key}: {_format_value(value)}"
-                    for key, value in sorted(
-                        (element.get("specProperties") or {}).items()
-                    )
-                ],
-            ),
-            (
-                "text ranges (end exclusive; unlisted values and characters use "
-                "the style above)",
-                [_range_line(item) for item in element.get("textRanges") or []],
-            ),
-        )
-    else:
-        sections = (
-            (
-                "variables",
-                _style_lines(
-                    None,
-                    [item for item in variables if not item.get("name")],
-                    all_properties=False,
-                ),
-            ),
-        )
-    for title, section in sections:
-        if section:
-            lines.append(f"{pad}  - {title}")
-            lines.extend(f"{pad}    - {line}" for line in section)
-
-    for child in children.get(node_id, []):
-        lines.extend(
-            _element_block(
-                child, children, copy, depth + 1,
-                all_properties=all_properties,
-                gaps=gaps,
-            )
-        )
-    return lines
-
-
-def _range_line(item: dict[str, Any]) -> str:
-    style = "; ".join(
-        f"{key}: {_format_value(value)}"
-        for key, value in sorted((item.get("style") or {}).items())
-    )
-    return (
-        f"{item.get('start')}-{item.get('end')} {_quote(item.get('text'))} — "
-        f"{style or 'see the warnings on this node'}"
-    )
-
-
-def _screen_section(screen: dict[str, Any], *, all_properties: bool) -> list[str]:
-    name = _inline(screen.get("name") or "(unnamed screen)")
-    lines = [f'## {name}  `{screen.get("nodeId")}`', ""]
-    evidence = screen.get("canonicalEvidence")
-    if isinstance(evidence, dict) and evidence.get("path"):
-        lines.append(f'Raw evidence: `{evidence["path"]}`')
-        lines.append("")
-
-    viewport = screen.get("viewport")
-    if isinstance(viewport, dict) and (
-        viewport.get("width") or viewport.get("height")
-    ):
-        lines.append(
-            f'Viewport: {_format_value(viewport.get("width"))}'
-            f' × {_format_value(viewport.get("height"))}'
-        )
-        lines.append("")
-
-    children, roots = _children_by_parent(screen)
-    copy: dict[str, list[dict[str, Any]]] = {}
-    for entry in copy_entries(screen):
-        copy.setdefault(entry["nodeId"], []).append(entry)
-    gaps = _gaps_by_node(screen)
-    if roots:
-        for root in roots:
-            lines.extend(
-                _element_block(
-                    root, children, copy, 0,
-                    all_properties=all_properties,
-                    gaps=gaps,
-                )
-            )
-    else:
-        lines.append("_This screen has no elements in this spec._")
-    lines.append("")
-    rendered = {element["nodeId"] for element in _elements(screen)}
-    stray = [
-        f"- `{node_id}` {line}"
-        for node_id, node_lines in sorted(gaps.items())
-        if node_id not in rendered
-        for line in node_lines
-    ]
-    if stray:
-        lines.append("Gaps on nodes that are not in the element tree above:")
-        lines.extend(stray)
-        lines.append("")
-
-    assets = [
-        asset for asset in screen.get("assets", []) if isinstance(asset, dict)
-    ]
-    if assets:
-        lines.append("### Assets")
-        lines.append("")
-        for asset in assets:
-            local = asset.get("localPath")
-            where = f" — `{local}`" if local else ""
-            lines.append(f'- `{asset.get("variable")}`{where}')
-        lines.append("")
-    return lines
-
-
-def _fidelity_section(fidelity: dict[str, Any], screens: int) -> list[str]:
-    lines = ["## Fidelity", ""]
-    unaccounted = fidelity["screensWithoutAccounting"]
-    if unaccounted:
-        lines.append(
-            "This bundle has no per-property accounting for "
-            f"{unaccounted} screen(s) (MCP evidence only), so this document "
-            "cannot say what was left uncompiled there. Compile from REST "
-            "evidence for a complete account."
-        )
-        lines.append("")
-    not_compiled = fidelity["notCompiled"]
-    violations = fidelity["accountingViolations"]
-    images = fidelity["imageFillsNotDownloaded"]
-    variables = fidelity["unresolvedVariables"]
-    unreadable = fidelity["unreadableTextNodes"]
-    if unaccounted < screens:
-        lines.append(
-            f'- Compiled: {fidelity["compiledProperties"]} property kinds across '
-            f'{fidelity["nodes"]} nodes; values below are exact.'
-        )
-        lines.append(
-            f"- Not compiled: {len(not_compiled)}"
-            + (
-                " — each is marked `⚠ Not compiled` on its node; implement it "
-                "from the raw evidence."
-                if not_compiled
-                else ""
-            )
-        )
-        lines.append(
-            f'- Preserved opaque: {fidelity["preservedOpaqueProperties"]} property '
-            "kinds kept verbatim in the evidence. Metadata is not repeated here; "
-            "one that changes the result is stated on its node unless it has "
-            "its default value."
-        )
-        lines.append(
-            f"- Accounting violations: {len(violations)}"
-            + (
-                " — **this spec is incomplete**; each is marked "
-                "`⚠ Accounting violation` on its node."
-                if violations
-                else ""
-            )
-        )
-    if images:
-        lines.append(
-            f"- Image fills not downloaded: {len(images)} — marked on their nodes."
-        )
-    if variables:
-        lines.append(
-            f"- Unresolved variables: {len(variables)} — the value is exact, only "
-            "the token name is unknown; the variable id is on the node. Compile "
-            "with `--variable-defs` to name them."
-        )
-    if unreadable:
-        lines.append(
-            f"- Unreadable text nodes: {len(unreadable)} — **their copy is "
-            "missing from this spec**."
-        )
-    if lines[-1]:
-        lines.append("")
-    for title, items in (
-        ("Accounting violations:", violations),
-        ("Not compiled:", not_compiled),
-        (
-            "Unreadable text nodes:",
-            [
-                {**item, "key": "characters", "reason": "not readable"}
-                for item in unreadable
-            ],
-        ),
-    ):
-        if items:
-            lines.append(title)
-            lines.extend(
-                f'- `{item.get("nodeId")}` {item.get("key")}: {item.get("reason")}'
-                for item in items
-            )
-            lines.append("")
-    return lines
+    return " ".join(str(value).split())
 
 
 def _markdown_document(
     manifest: dict[str, Any],
     screens: list[dict[str, Any]],
-    fidelity: dict[str, Any],
+    writers: list[ScreenWriter],
     coverage: dict[str, Any],
     *,
-    all_properties: bool,
+    options: Options,
     excluded: tuple[list[str], list[str]],
 ) -> str:
-    feature = manifest.get("featureId") or "(unnamed feature)"
+    bodies = [render(writer.lines, shorten=options.shorten) for writer in writers]
+    used = {word for writer in writers for word in writer.words}
+    if any(re.match(r" *- same as above", line) for body in bodies for line in body):
+        used.add("repeat")
+    single = len(screens) == 1
+    title = (
+        _screen_title(screens[0])
+        if single
+        else f"{_inline(manifest.get('featureId') or 'Figma design')} — {len(screens)} screens"
+    )
     lines = [
-        f"# Design spec — {feature}",
+        f"# {title}",
         "",
-        "Every number and string below was read from Figma by the collector "
-        "and compiled without interpretation, so it is the design, not a "
-        "description of it. Positions are in CSS pixels; `x`/`y` are relative "
-        "to the screen frame.",
+        _provenance(screens),
         "",
-        "Text is written as a JSON string: `\\n` is a line break, `\\u2028` a "
-        "Figma line separator, `\\u00a0` a no-break space, and spaces next to "
-        "the quotes belong to the text. Under \"also set in Figma\", names CSS "
-        "has are CSS; the others are Figma's own names and values.",
+        _HOW_TO_READ,
         "",
-        f"Screens: {len(screens)}",
+        *(f"- {text}" for text in (_DEFAULTS, *(_WORDS[word] for word in _WORDS if word in used))),
         "",
     ]
-    notes = _coverage_lines(coverage, markdown=True)
-    if notes:
-        lines.extend([*notes, ""])
-    lines.extend(_fidelity_section(fidelity, len(screens)))
-    matched, unmatched = excluded
+    level = "##" if single else "###"
+    general = [*_coverage_lines(coverage, markdown=True), *_excluded_lines(*excluded)]
+    if general and not single:
+        lines.extend([*general, ""])
+        general = []
+    for screen, writer, body in zip(screens, writers, bodies):
+        if not single:
+            lines.extend(
+                [f"## {_screen_title(screen)}", "", f"Node `{screen.get('nodeId')}`", ""]
+            )
+        start = general + _before_you_start(screen, writer)
+        if start:
+            lines.extend([f"{level} Before you start", "", *start, ""])
+        lines.extend([f"{level} Layers", ""])
+        lines.extend(body or ["_This screen has no layers in this spec._"])
+        lines.append("")
+        if writer.stray_unknown:
+            lines.append("On layers that are not listed above (hidden or left out):")
+            lines.append("")
+            lines.extend(f"- {line}" for line in writer.stray_unknown)
+            lines.append("")
+    lines.extend(_variable_table(writers))
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _times(count: int) -> str:
+    return f" ×{count}" if count > 1 else ""
+
+
+def _screen_title(screen: dict[str, Any]) -> str:
+    viewport = screen.get("viewport")
+    size = viewport if isinstance(viewport, dict) else {}
+    name = _inline(screen.get("name") or "(unnamed screen)")
+    if size.get("width") is None or size.get("height") is None:
+        return name
+    return f"{name} — {fmt(size['width'])} × {fmt(size['height'])}"
+
+
+def _provenance(screens: list[dict[str, Any]]) -> str:
+    parts = [f"Exact Spec for Figma {__version__}"]
+    sources = dict.fromkeys(
+        (evidence.get("fileName"), evidence.get("fileVersion"))
+        for screen in screens
+        for evidence in [screen.get("canonicalEvidence")]
+        if isinstance(evidence, dict)
+    )
+    for name, version in sources:
+        if name:
+            parts.append(f'file "{_inline(name)}"')
+        if version:
+            parts.append(f"version {version}")
+    if len(screens) == 1:
+        parts.append(f"node `{screens[0].get('nodeId')}`")
+    return " · ".join(parts)
+
+
+def _before_you_start(screen: dict[str, Any], writer: ScreenWriter) -> list[str]:
+    lines = []
+    if not _accounting(screen):
+        lines.append(
+            "- ⚠ This screen has no REST evidence (it comes from a Figma MCP capture), "
+            "so this spec cannot say what is missing from it. Collect it with "
+            "`exact-spec collect` for a complete one."
+        )
+    if writer.graphics:
+        listed = ", ".join(
+            f"`{node_id}`" + (f" {_inline(name)}" if name else "") + _times(count)
+            for node_id, (name, count) in writer.graphics.items()
+        )
+        lines.append(
+            f"- Graphics to export from Figma ({len(writer.graphics)}): {listed}. A "
+            "`graphic` line gives place, size and colors, never the shape: export the "
+            "node it names. The file already has its colors, opacity, effects and rotation."
+        )
+    if writer.images:
+        filled = dict.fromkeys(node_id for node_id, _ in writer.images)
+        listed = ", ".join(f"`{node_id}`" for node_id in filled)
+        lines.append(
+            f"- Layers filled with an image ({len(filled)}): {listed}. The image is not in "
+            "this spec; `imageRef` on the line is Figma's id for it."
+        )
+    if writer.fonts:
+        listed = "; ".join(
+            f"{family} {', '.join(sorted(weights))}" for family, weights in writer.fonts.items()
+        )
+        lines.append(f"- Fonts: {listed}.")
+    evidence = screen.get("canonicalEvidence")
+    path = evidence.get("path") if isinstance(evidence, dict) else None
+    raw = f" Figma's full answer is in `{path}` of the collected evidence." if path else ""
+    if writer.unknown_keys:
+        listed = ", ".join(
+            key + _times(count) for key, count in writer.unknown_keys.items()
+        )
+        lines.append(
+            f"- ⚠ Properties unknown to this version ({sum(writer.unknown_keys.values())}): "
+            f"{listed}. They may change the picture. Each is shown raw on its layer.{raw}"
+        )
+        raw = ""
+    if writer.warned:
+        lines.append(
+            f"- ⚠ Layers with a value this version cannot express ({len(writer.warned)}): "
+            f"marked `⚠ not expressed` below.{raw}"
+        )
+    unreadable = unreadable_text_ids(screen)
+    if unreadable:
+        lines.append(
+            f"- ⚠ Text that could not be read ({len(unreadable)}): "
+            + ", ".join(f"`{node_id}`" for node_id in unreadable)
+            + ". Its copy is missing from this spec."
+        )
+    if writer.variables:
+        lines.append(
+            f"- Variables ({len(writer.variables)}): their names were not available; "
+            "the values are exact. Table at the end."
+        )
+    assets = [asset for asset in screen.get("assets") or [] if isinstance(asset, dict)]
+    if assets:
+        listed = ", ".join(
+            f"`{asset.get('variable')}`"
+            + (f" (`{asset['localPath']}`)" if asset.get("localPath") else "")
+            for asset in assets
+        )
+        lines.append(f"- Asset files in the MCP capture ({len(assets)}): {listed}.")
+    return lines
+
+
+def _excluded_lines(matched: list[str], unmatched: list[str]) -> list[str]:
+    lines = []
     if matched:
         lines.append(
-            "Excluded from this spec: "
+            "- Excluded from this spec: "
             + ", ".join(f"`{name}`" for name in matched)
-            + " and everything inside them."
+            + ", with everything inside."
         )
-        lines.append("")
     if unmatched:
         lines.append(
-            "Asked to exclude, but no layer has this name: "
+            "- Asked to exclude, but no layer has this name: "
             + ", ".join(f"`{name}`" for name in unmatched)
             + "."
         )
-        lines.append("")
-    if not all_properties:
-        lines.append(
-            "Omitted for readability: empty effect lists, spacing or border "
-            "properties whose value is zero, and the style of hidden layers. "
-            "Nothing else that was compiled is left out; `--all-properties`, or "
-            "`--format json`, gives every compiled property."
-        )
-        lines.append("")
-    sources = {
-        screen.get("evidenceSource")
-        for screen in screens
-        if screen.get("evidenceSource")
-    }
-    if sources:
-        lines.append(f'Evidence: {", ".join(sorted(sources))}')
-        lines.append("")
-    for screen in screens:
-        lines.extend(_screen_section(screen, all_properties=all_properties))
-    return "\n".join(lines).rstrip() + "\n"
+    return lines
+
+
+def _variable_table(writers: list[ScreenWriter]) -> list[str]:
+    rows: dict[str, dict[str, set[str]]] = {}
+    for writer in writers:
+        for variable_id, row in writer.variables.items():
+            merged = rows.setdefault(variable_id, {key: set() for key in row})
+            for key, values in row.items():
+                merged[key] |= values
+    if not rows:
+        return []
+
+    def cell(values: set[str]) -> str:
+        return ", ".join(sorted(values)).replace("|", "\\|")
+
+    return [
+        "## Variables",
+        "",
+        "Figma's variables behind the values above. Compile with `--variable-defs` to "
+        "see their names next to the values instead.",
+        "",
+        "| Variable | Value | Sets | Layers |",
+        "|---|---|---|---|",
+        *(
+            f"| `{variable_id}` | {cell(row['values'])} | {cell(row['kinds'])} "
+            f"| {len(row['nodes'])} |"
+            for variable_id, row in rows.items()
+        ),
+    ]
 
 
 # ---- json -------------------------------------------------------------------
 
 
+def _wrong_in_contract(node: Node | None) -> set[str]:
+    """Gated style values that are not what Figma draws, so not for a reader.
+
+    Figma ignores the stored spacing of a space-between row, and measures a
+    gradient in the layer's own box, not in the one around it once rotated.
+    """
+
+    if node is None:
+        return set()
+    wrong = set()
+    if node.source.get("primaryAxisAlignItems") == "SPACE_BETWEEN":
+        wrong.add("rowGap" if node.source.get("layoutMode") == "VERTICAL" else "columnGap")
+    if node.turned % 360:
+        wrong.add("backgroundGradient")
+    return wrong
+
+
+def _spec_line(line: Line | None) -> dict[str, Any]:
+    """Absent on layers without a line: hidden ones and parts of a graphic."""
+
+    if line is None:
+        return {}
+    return {"specLine": line.text(), **({"specNotes": line.notes} if line.notes else {})}
+
+
 def _json_document(
     manifest: dict[str, Any],
     screens: list[dict[str, Any]],
+    writers: list[ScreenWriter],
     fidelity: dict[str, Any],
     coverage: dict[str, Any],
     excluded: list[str],
 ) -> dict[str, Any]:
-    """The same content, for an agent that would rather parse than read."""
+    """The same content, for an agent that would rather parse than read.
+
+    `specLine` is the layer's line in the markdown document. Where it and
+    `style` differ, such as in the angle of a gradient on a rotated layer, the
+    line is right: `style` is the contract the gates compare.
+    """
 
     exported = []
-    for screen in screens:
+    for screen, writer in zip(screens, writers):
+        lines = {line.node.id: line for line in writer.walk_lines() if line.node}
+        nodes = {node.id: node for root in writer.roots for node in root.walk()}
         copy: dict[str, list[dict[str, Any]]] = {}
         for entry in copy_entries(screen):
             copy.setdefault(entry["nodeId"], []).append(entry)
         elements = []
         for element in _elements(screen):
-            omitted = element.get("specOmittedStyle") or []
+            omitted = {
+                *(element.get("specOmittedStyle") or []),
+                *_wrong_in_contract(nodes.get(element["nodeId"])),
+            }
             elements.append(
                 {
                     "nodeId": element["nodeId"],
@@ -926,7 +854,7 @@ def _json_document(
                     },
                     "properties": element.get("specProperties") or {},
                     "textRanges": element.get("textRanges") or [],
-                    "designTokens": element.get("resolvedTokens") or {},
+                    "designTokens": _tokens(element)[1],
                     "variables": _variables(element),
                     "copy": [
                         {
@@ -935,6 +863,7 @@ def _json_document(
                         }
                         for text in copy.get(element["nodeId"], [])
                     ],
+                    **_spec_line(lines.get(element["nodeId"])),
                 }
             )
         exported.append(

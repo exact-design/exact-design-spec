@@ -13,6 +13,7 @@ from PIL import Image
 from exact_spec import __version__
 from exact_spec.assets import _download_asset, vendor_assets
 from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.design_export import export_design
 from exact_spec.report import render_report
 from exact_spec.util import read_json, resolve_within, write_json
 from exact_spec.validators import (
@@ -102,6 +103,19 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(element["rect"], {"x": 10, "y": 20, "width": 60, "height": 24})
         self.assertEqual(element["style"]["fontWeight"], 700)
         self.assertTrue((self.bundle / screen["referenceScreenshot"]).exists())
+
+    def test_a_spec_can_be_written_from_an_mcp_capture(self) -> None:
+        self._compile()
+        output = self.root / "spec.md"
+        export_design(self.bundle, output)
+        spec = output.read_text(encoding="utf-8")
+        self.assertIn("⚠ This screen has no REST evidence", spec)
+        self.assertIn(
+            '- text "Exact copy" 60×24 at (10, 20): Pretendard 700 16/24; #112233\n', spec
+        )
+        self.assertIn(
+            '- frame "Email input" 80×30 at (10, 50): placeholder "Email address"\n', spec
+        )
 
     def test_reference_snapshot_passes_all_gates(self) -> None:
         self._compile()
