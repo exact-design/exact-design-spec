@@ -19,6 +19,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from exact_spec.cli import build_parser
+from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.design_export import export_design
+
+from figma_fixture import showcase_screen, write_rest_input
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,9 +38,12 @@ DOCS = [
 SHELL_LANGUAGES = {"bash", "sh", "shell", "zsh", "console"}
 SHELLS = [name for name in ("bash", "zsh") if shutil.which(name)]
 # Set by the shell or by the agent running it, so no example assigns them.
-KNOWN_VARIABLES = {"HOME", "PWD", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME"}
+KNOWN_VARIABLES = {
+    "HOME", "PWD", "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR", "CODEX_HOME", "FIGMA_TOKEN",
+}
 
-LAUNCHERS = [["exact-spec"], ["python3", "-m", "exact_spec"], ["python3", "$HARNESS"]]
+UVX = ["uvx", "--from", "git+https://github.com/joonseong11/exact-spec", "exact-spec"]
+LAUNCHERS = [["exact-spec"], ["python3", "-m", "exact_spec"], ["python3", "$HARNESS"], UVX]
 
 _FENCE = re.compile(r"^(?P<pad> *)```(?P<lang>[\w-]*)\n(?P<body>.*?)^(?P=pad)```$", re.M | re.S)
 _VARIABLE = r"\$(?:\w+|\{\w+\})"
@@ -139,6 +146,8 @@ class ShellExampleTest(unittest.TestCase):
         for block in SHELL_BLOCKS:
             for line in block.body.replace("\\\n", " ").splitlines():
                 words = shlex.split(line)
+                if words[-1:] == ["&&"]:
+                    words.pop()
                 launcher = next(
                     (item for item in LAUNCHERS if words[: len(item)] == item), None
                 )
@@ -153,9 +162,84 @@ class ShellExampleTest(unittest.TestCase):
         self.assertGreater(checked, 30)
 
 
+    def test_a_failed_step_stops_the_steps_after_it(self) -> None:
+        # Otherwise a failed `collect` is followed by a spec made of old evidence.
+        chains = 0
+        for block in SHELL_BLOCKS:
+            if not (" collect " in block.body and " export-design " in block.body):
+                continue
+            commands = [line for line in block.body.splitlines() if "exact-spec " in line]
+            with self.subTest(block.name):
+                self.assertTrue(all(line.endswith(" &&") for line in commands[:-1]))
+                chains += 1
+        self.assertGreaterEqual(chains, 4)
+
+    def test_commands_run_through_uvx_keep_the_prefix(self) -> None:
+        # Nothing is installed there, so a bare `exact-spec` does not exist.
+        blocks_with_uvx = [item for item in SHELL_BLOCKS if "uvx " in item.body]
+        self.assertTrue(blocks_with_uvx)
+        for block in blocks_with_uvx:
+            for line in block.body.splitlines():
+                if "exact-spec " in line:
+                    with self.subTest(block.name, line=line):
+                        self.assertEqual(shlex.split(line)[: len(UVX)], UVX)
+
+    def test_the_readmes_show_what_the_tool_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            evidence = write_rest_input(root, {"1:1": showcase_screen()})
+            DesignCompiler(
+                CompileOptions(
+                    feature_id="x", input_dir=None, output_dir=root / "bundle",
+                    rest_input=evidence,
+                )
+            ).compile()
+            export_design(root / "bundle", root / "spec.md")
+            spec = (root / "spec.md").read_text(encoding="utf-8")
+        for name in ("README.md", "README.ko.md"):
+            [excerpt] = [
+                item.body for item in blocks(ROOT / name) if item.language == "markdown"
+            ]
+            with self.subTest(name):
+                self.assertIn("## Layers", excerpt)
+                self.assertIn(excerpt, spec)
+
+    @unittest.skipUnless(SHELLS, "needs bash or zsh")
+    def test_the_graphics_request_sends_only_a_figma_token(self) -> None:
+        [block] = [
+            item for item in blocks(SKILL) if "api.figma.com/v1/images" in item.body
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            # Stands in for curl: shows its arguments and the header it is fed.
+            (root / "curl").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\ncat\n')
+            (root / "curl").chmod(0o755)
+            for content in (
+                "figd_abc-1_2\n",
+                "export FIGMA_TOKEN='figd_abc-1_2'\n",
+                "OTHER_SECRET=hunter2\nFIGMA_TOKEN=figd_abc-1_2\nLAST=x\n",
+            ):
+                (root / ".figma-token").write_text(content, encoding="utf-8")
+                for shell in SHELLS:
+                    with self.subTest(content, shell=shell):
+                        result = subprocess.run(
+                            [shell, "-c", block.body],
+                            env={
+                                "HOME": str(root), "FILE_KEY": "AbC123",
+                                "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            },
+                            capture_output=True, text=True,
+                        )
+                        self.assertEqual((result.returncode, result.stderr), (0, ""))
+                        arguments, _, header = result.stdout.partition("X-Figma-Token: ")
+                        self.assertEqual(header, "figd_abc-1_2\n")
+                        self.assertIn("ids=5:01,I12:40;3:4\n", arguments)
+                        self.assertIn("https://api.figma.com/v1/images/AbC123\n", arguments)
+
+
 @unittest.skipUnless(SHELLS and shutil.which("find"), "needs a POSIX shell")
 class SkillLauncherLookupTest(unittest.TestCase):
-    """The skill finds its launcher even where CLAUDE_PLUGIN_ROOT is not set."""
+    """The skill runs its own launcher, or finds the installed one."""
 
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
@@ -210,12 +294,37 @@ class SkillLauncherLookupTest(unittest.TestCase):
         for lines in self._run(CLAUDE_PLUGIN_ROOT=str(self.home / "from-variable")):
             self.assertEqual(lines[0], str(launcher))
 
-    def test_the_real_launcher_runs_from_a_checkout(self) -> None:
-        self.work = ROOT
+    def test_the_directory_claude_code_fills_in_wins(self) -> None:
+        self._install("from-variable")
+        self._install(".claude/plugins/cache/exact-spec/exact-spec/9.0.0")
+        launcher = self._install(".claude/plugins/cache/exact-spec/exact-spec/1.0.0")
+        # Claude Code replaces the name in the text of the skill.
+        self.assertIn("${CLAUDE_SKILL_DIR}", self.snippet)
+        self.snippet = self.snippet.replace(
+            "${CLAUDE_SKILL_DIR}", str(launcher.parents[1])
+        )
+        for lines in self._run(CLAUDE_PLUGIN_ROOT=str(self.home / "from-variable")):
+            self.assertEqual(lines, [str(launcher), "launcher ran"])
+
+    def test_the_installed_copy_comes_before_the_marketplace_one(self) -> None:
+        self._install(".codex/plugins/marketplaces/exact-spec")
+        marketplace = self._install(".claude/plugins/marketplaces/exact-spec")
+        for lines in self._run(CODEX_HOME=str(self.home / "none")):
+            self.assertEqual(lines[0], str(marketplace))
+        installed = self._install(".claude/plugins/cache/exact-spec/exact-spec/1.0.0")
         for lines in self._run():
-            self.assertEqual(
-                lines[0], str(ROOT / "skills/exact-spec/scripts/run_harness.py")
-            )
+            self.assertEqual(lines[0], str(installed))
+
+    def test_a_copy_in_the_target_repository_is_not_run(self) -> None:
+        self._install("work")
+        launcher = self._install(".codex/plugins/marketplaces/exact-spec")
+        for lines in self._run():
+            self.assertEqual(lines[0], str(launcher))
+
+    def test_the_real_launcher_runs_from_a_checkout(self) -> None:
+        self.snippet = self.snippet.replace("${CLAUDE_SKILL_DIR}", str(SKILL.parent))
+        for lines in self._run():
+            self.assertEqual(lines[0], str(SKILL.parent / "scripts/run_harness.py"))
             self.assertIn("usage: exact-spec", "\n".join(lines))
 
 

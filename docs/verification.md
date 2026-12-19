@@ -141,14 +141,15 @@ exact-spec export-design --bundle bundle --output spec.json --format json
 exact-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,Home Indicator"
 ```
 
-- 요소는 Figma 의 부모/자식 구조 그대로 들여쓰기되고, 각 문구는 그것을 보여주는 노드에 붙습니다.
+- 보이는 레이어 하나가 한 줄이고, Figma 의 부모/자식 구조 그대로 들여씁니다. 형식과 읽는 법은 [README](../README.ko.md#spec-읽는-법)에 있습니다.
 - 문구는 Figma 의 원문 그대로 JSON 문자열로 적습니다. 앞뒤 공백과 줄바꿈이 눈에 보입니다.
-- 시안에서 숨긴 레이어는 **"must not render"** 로 명시합니다. 그냥 빼면 요구사항이 부재로 바뀝니다.
-- 가독성을 위해 값이 0인 spacing·border, 빈 효과 목록, 숨은 레이어의 스타일은 생략하고, **생략했다는 사실을 문서 머리에 적습니다.** `--all-properties` 로 끄거나 `--format json` 을 쓰면 전량이 나옵니다.
-- 게이트 계약 밖에 있지만 화면을 바꾸는 속성(회전, 클리핑, 점선 테두리, 오토 레이아웃 정렬 등)은 기본값이 아니면 "also set in Figma" 아래에 값으로 적고, 글자 범위마다 다른 스타일은 범위별로 적습니다.
+- 시안에서 숨긴 레이어는 부모 아래에 `hidden, not drawn` 으로 이름을 적습니다. 그냥 빼면 요구사항이 부재로 바뀝니다.
+- 기본값과 보이지 않는 값은 적지 않고, **무엇을 생략했는지 문서 머리에 적습니다.** `--all-properties` 는 줄마다 Figma 가 준 속성을 모두 붙이고, `--format json` 은 숨은 레이어까지 전부 담습니다.
+- 벡터로 그린 레이어는 `graphic` 한 줄로 적고, 내보낼 노드 id 를 문서 머리에 모읍니다.
 - `--screens` 로 화면을 고를 수 있습니다. 문서와 stderr 에 전체 화면 중 몇 개를 다루는지, 빠진 화면 가운데 문제가 있는 것이 무엇인지 적습니다. 번들에 없는 id 를 주면 빈 파일 대신 오류가 납니다.
-- 문서 머리의 **Fidelity** 요약이 Compiled / Not compiled / Preserved opaque / Accounting violations 개수를 적습니다. 컴파일러가 알지만 표현하지 못한 값(예: `GRADIENT_RADIAL` fill, `blendMode`, 벡터 외곽선)은 해당 노드 아래에 `⚠ Not compiled` 줄로 남습니다. 구현자가 그라디언트가 있었다는 사실을 놓치지 않게 하려는 것입니다. 이름을 모르는 변수와 읽지 못한 텍스트도 개수를 세고 노드에 표시합니다.
-- 요청한 화면이 수집되지 않았거나, 번들에 화면이 없거나, 선택한 화면에 회계 위반(Figma 가 돌려준 속성을 컴파일러가 분류하지 못함)이 있으면 `export-design` 은 `exit 2` 로 거부합니다. `--allow-incomplete` 를 주면 빠진 화면과 위반을 spec 에 나열하고 내보냅니다.
+- 표현하지 못한 값은 그 레이어에 `⚠ not expressed`, 이 버전이 모르는 속성은 `⚠ Unknown to this version` 으로 원본 값과 함께 적습니다. 개수는 문서 머리와 stderr 에 나옵니다. 같은 속성이 검증 모드의 accounting 게이트에서는 실패입니다.
+- 이름을 모르는 변수는 문서 끝의 표에 id·값·쓰인 곳을 모읍니다.
+- 요청한 화면이 수집되지 않았거나 번들에 화면이 없으면 `export-design` 은 `exit 2` 로 거부합니다. `--allow-incomplete` 를 주면 빠진 화면을 spec 에 적고 내보냅니다.
 - **단방향 내보내기입니다.** 이 파일을 쓴다고 나중에 검증을 돌릴 의무가 생기지 않습니다. node id 를 같이 싣는 것은 하네스로 돌아올 **수 있게** 하려는 것이지 돌아오라는 뜻이 아닙니다.
 
 폴백: REST 접근이 불가하면 저장된 Figma MCP `CallToolResult` JSON을 `compile --input`으로 컴파일하는 기존 경로가 동작합니다. 단, MCP 경로는 스타일 계약이 좁고, 문구가 앞뒤 공백을 잘라낸 것이며, 수집 완전성 증명이 없습니다. `--rest-input` 만 주면 같은 디렉터리에 있는 MCP 파일은 읽지 않습니다. 두 입력을 함께 주면 canonical REST가 속성의 우선 소스입니다.

@@ -20,7 +20,37 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
 
 ## 왜 필요한가
 
-에이전트에게 Figma 링크를 주고 "이대로 만들어 줘"라고 하면 시안은 말로 요약되는 순간 뭉개집니다. `#F7F8F9`는 "연한 회색"이 되고, 8px 간격은 "약간의 여백"이 됩니다. 이 도구는 지정한 프레임의 Figma REST 데이터를 파일 버전 하나에 고정해 받고, Figma 가 돌려준 속성을 하나하나 회계 처리해 정확한 값이 담긴 문서를 만듭니다. 값으로 바꾸지 못한 것은 못 바꿨다고 적습니다. 그래서 표현하지 못한 그라디언트가 "원래 없던 그라디언트"로 오해되지 않습니다.
+에이전트에게 Figma 링크를 주고 "이대로 만들어 줘"라고 하면 시안은 말로 요약되는 순간 뭉개집니다. `#F7F8F9`는 "연한 회색"이 되고, 8px 간격은 "약간의 여백"이 됩니다. 이 도구는 지정한 프레임의 Figma REST 데이터를 파일 버전 하나에 고정해 받고, 정확한 값만 담은 짧은 문서를 만듭니다. 레이어 하나가 한 줄입니다. 표현하지 못하는 값에는 `⚠` 를 붙이고 Figma 가 보낸 값을 그대로 적습니다. 그래서 CSS 에 없는 다이아몬드 그라디언트가 "그라디언트 없음"으로 오해되지 않습니다.
+
+## 결과 미리보기
+
+지어낸 작은 화면을 이 도구로 내보낸 결과의 일부입니다.
+
+```markdown
+## Before you start
+
+- Graphics to export from Figma (3): `5:01` Mail, `5:11` Mail, `5:21` Mail. A `graphic` line gives place, size and colors, never the shape: export the node it names. The file already has its colors, opacity, effects and rotation.
+- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it.
+- Fonts: Rubik 500, 600, 700.
+
+## Layers
+
+- frame "Create account" 393×852 at (0, 0): background #FFFFFF
+  - frame "Form" 353×200 at (20, 60): column; gap 24; padding 4 0 0 0; width hug; height hug
+    - text "Create account" 250×44 at (20, 64): Rubik 600 36/44; tracking -0.36; #404040
+    - text "First line\nsecond\u00a0line" 120×24 at (20, 132): Rubik 500 16/24; #404040
+    - text "Questions? Contact support" 120×24 at (20, 180): Rubik 500 16/24; #404040
+      - "Contact support" → weight 700; #7797F0
+  - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
+  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
+  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside; radius 8
+    - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
+    - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
+  - same as above at (20, 460); texts: "Phone"; ids: `5:11`
+  - same as above at (20, 520); texts: "Password"; ids: `5:21`
+```
+
+위치는 화면 왼쪽 위 모서리에서 잰 값이고 크기는 CSS px 입니다. 문구는 따옴표 안에 원문 그대로 적습니다. 문서에 쓰인 낱말은 매번 문서 머리에서 설명합니다. [읽는 법 더 보기](#spec-읽는-법).
 
 ## 빠른 시작
 
@@ -56,47 +86,59 @@ git 에서 한 번 설치합니다(PyPI·npm 패키지는 없습니다).
 pipx install git+https://github.com/joonseong11/exact-spec
 ```
 
-`uv tool install` 도 같은 주소를 받습니다. 설치 없이 실행하려면:
-
-```bash
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec --help
-```
-
-명령은 세 개입니다. 두 값 모두 프레임 URL 에서 가져옵니다. 파일 키는 `/design/` 다음 부분이고, `node-id=12-34` 는 `12:34` 로 바꿉니다. 프레임이 여럿이면 쉼표로 잇습니다.
+`uv tool install` 도 같은 주소를 받습니다. 명령은 세 개입니다. 두 값 모두 프레임 URL 에서 가져옵니다. 파일 키는 `/design/` 다음 부분이고, `node-id=12-34` 는 `12:34` 로 바꿉니다. 프레임이 여럿이면 쉼표로 잇습니다.
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
 
-exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output evidence --include-images
-exact-spec compile --rest-input evidence --output bundle --feature-id my-feature
-exact-spec export-design --bundle bundle --output spec.md
+exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+```
+
+`&&` 를 빼지 마세요. 빼면 `collect` 가 실패해도 이전 실행이 남긴 증거로 spec 이 만들어집니다. 같은 이유로 디렉터리는 Figma 파일마다 따로 두세요.
+
+렌더 이미지만 받지 못했을 때도 `collect` 는 `2` 로 끝나고, 출력에 `"complete": true` 와 `"imagesComplete": false` 가 나옵니다. spec 은 그 이미지를 쓰지 않으니 나머지 두 명령을 그대로 실행하면 됩니다. 이미지가 필요하면 나중에 `collect` 를 다시 실행하세요.
+
+설치 없이 실행하려면 모든 `exact-spec` 앞에 `uvx --from git+https://github.com/joonseong11/exact-spec` 을 붙입니다. 아래 예시도 마찬가지입니다.
+
+```bash
+FILE_KEY="AbC123"
+NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
+
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 구현할 필요가 없는 레이어를 안쪽까지 통째로 빼려면:
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,Home Indicator"
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
 ```
 
 일부 화면만 내보내려면(spec 에 번들의 화면 중 몇 개를 다루는지 적힙니다):
 
 ```bash
-exact-spec export-design --bundle bundle --output home.md --screens "12:34"
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
 ```
 
-같은 내용을 JSON 으로 받거나, 0 인 값과 숨은 레이어의 스타일까지 담은 Markdown 으로 받으려면:
+JSON 으로 받으면 숨은 레이어와 컴파일된 값이 모두 들어 있습니다. Markdown 에 줄마다 Figma 노드 id 를 붙이거나, 디버깅용으로 Figma 가 준 속성을 줄마다 모두 적을 수도 있습니다.
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.json --format json
-exact-spec export-design --bundle bundle --output spec.md --all-properties
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
 메시지 카탈로그와 대조할 문구만 JSON 이나 CSV 로 뽑으려면:
 
 ```bash
-exact-spec export-copy --bundle bundle --output copy.json
-exact-spec export-copy --bundle bundle --output copy.csv --format csv
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
 ```
 
 설치하지 않고 소스 체크아웃에서 실행하려면:
@@ -119,7 +161,7 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | 렌더 PNG(`--include-images` 를 줄 때) | 1 |
 | 파일 버전(토큰에 `file_metadata:read` 가 없을 때) | 1 |
 
-프레임이 아주 많거나 Figma 가 한 번에 돌려주지 못하면 더 듭니다. 현재 파일 버전으로 이미 수집한 프레임과 이미지는 다시 요청하지 않습니다. 필요한 프레임은 `--node-ids` 하나에 모두 적으세요. 프레임마다 명령을 따로 실행하면 그 횟수만큼 듭니다.
+프레임이 아주 많거나 응답 하나에 담기에 너무 크면 더 듭니다. 현재 파일 버전으로 이미 수집한 프레임과 이미지는 다시 요청하지 않고, 중간에 끊긴 실행은 멈춘 곳부터 이어집니다. 필요한 프레임은 `--node-ids` 하나에 모두 적으세요. 프레임마다 명령을 따로 실행하면 그 횟수만큼 듭니다.
 
 한도에 닿으면 `collect` 는 멈추고 Figma 가 언제 다시 받아 주는지 알려 줍니다. 며칠 뒤일 수도 있습니다. 그때까지 수집한 것은 남아 있으니, 그 시간이 지난 뒤 같은 명령을 다시 실행하면 나머지만 요청합니다. 더 일찍 실행해도 소용없습니다. 60초까지는 기다렸다가 다시 시도하고, 이 값은 `--max-wait` 로 바꿉니다. 한도는 Figma 가 언제든 바꿀 수 있으니 [Figma 의 안내](https://developers.figma.com/docs/rest-api/rate-limits/)를 확인하세요.
 
@@ -129,7 +171,7 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 |---|---|
 | `evidence/` | 파일 버전 하나에 고정한 Figma REST 응답(프레임마다 파일 하나)과 SHA-256, 렌더 PNG(헤더만 검사하고 픽셀은 읽지 않습니다). 무엇을 요청했고 무엇이 왔는지 기록합니다. |
 | `bundle/` | 컴파일된 Design IR 과 속성 회계. 기계용 형태이고 내보내기의 입력입니다. |
-| `spec.md` | 읽을 수 있는 문서 하나. Figma 의 부모/자식 순서대로 요소 트리, 노드마다 정확한 문구, 치수·색·폰트·효과·레이아웃·글자 범위별 스타일·디자인 토큰. 시안에서 숨긴 레이어는 "must not render" 로 명시합니다. |
+| `spec.md` | 보고 구현할 문서. 보이는 레이어마다 한 줄씩, Figma 의 순서대로 문구 원문·크기·위치·레이아웃·색·글꼴·효과를 적습니다. 문서에 없는 것(내보낼 그래픽, 이미지, 표현하지 못한 값)은 맨 앞에 모아 적습니다. |
 | `copy.json` | Figma 에 저장된 그대로의 모든 문구(공백·줄바꿈 포함)와 노드 id·화면·`visible`. 숨은 레이어의 문구도 `visible: false` 로 들어갑니다. |
 
 `evidence/`·`bundle/` 에는 로컬 경로와 임시 URL 이 들어가므로 `collect` 와 `compile` 이 그 디렉터리에 `*` 만 적은 `.gitignore` 를 씁니다. 이미 있는 `.gitignore` 는 고치지 않고, git 저장소 루트에는 쓰지 않습니다. 그래서 출력이 무시되지 않는 상태로 남으면 stderr 로 경고합니다.
@@ -139,48 +181,52 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | 명령 | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, Figma 요청 한도에 닿음, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부, 또는 아무것도 쓰기 전에 한도에 닿아 멈춤(이전 증거는 그대로) |
-| `compile` | 컴파일됨. 빠진 화면은 stderr, `accountingViolations` 는 출력에 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
-| `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음, 선택한 화면에 회계 위반이 있음 | 입력 오류 |
+| `compile` | 컴파일됨. 빠진 화면은 stderr, 출력의 `accountingViolations` 는 이 버전이 모르는 속성의 수 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
+| `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
 | `export-copy` | 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
 
 옵션을 잘못 쓰거나 필수 인자를 빠뜨린 사용법 오류는 어느 명령이든 `2` 로 끝나고 `usage:` 로 시작하는 줄을 출력합니다.
 
-`compile` 은 화면이 빠졌거나 회계 위반이 있어도 `0` 으로 끝납니다. 막는 쪽은 내보내기입니다. 그래도 내보내려면 아래처럼 합니다. 빠진 내용은 spec 에 적히고, 문구 내보내기에서는 stderr 와 출력 요약에 남습니다.
+`compile` 은 화면이 빠져도 `0` 으로 끝납니다. 막는 쪽은 내보내기입니다. 그래도 내보내려면 아래처럼 합니다. 빠진 화면은 spec 에 적히고, 문구 내보내기에서는 stderr 와 출력 요약에 남습니다.
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md --allow-incomplete
-exact-spec export-copy --bundle bundle --output copy.json --allow-incomplete
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
-## Fidelity 요약 읽는 법
+이 버전이 모르거나 표현하지 못하는 속성은 내보내기를 막지 않습니다. spec 에 표시하고 개수를 stderr 로 알립니다.
 
-`spec.md` 맨 위에 Fidelity 블록이 있습니다.
+## spec 읽는 법
 
-```text
-- Compiled: 39 property kinds across 8 nodes; values below are exact.
-- Not compiled: 7 — each is marked `⚠ Not compiled` on its node; implement it from the raw evidence.
-- Preserved opaque: 17 property kinds kept verbatim in the evidence. Metadata is not repeated here; one that changes the result is stated on its node unless it has its default value.
-- Accounting violations: 0
-- Unresolved variables: 1 — the value is exact, only the token name is unknown; the variable id is on the node. Compile with `--variable-defs` to name them.
+**Before you start** 에는 레이어 줄에 없는 것이 모여 있습니다.
+
+- **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없으니 그 노드를 Figma 에서 SVG 로 내보내세요(레이어를 고르고 오른쪽 패널의 *Export*). [Figma 의 images 엔드포인트](https://developers.figma.com/docs/rest-api/file-endpoints/)에 `format=svg` 를 주면 요청 한 번으로 전부 받을 수 있습니다. 명령은 [스킬](./skills/exact-spec/SKILL.md)에 있습니다.
+- **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다.
+- **⚠ Properties unknown to this version.** Figma 가 이 버전이 전혀 모르는 속성을 돌려줬습니다. 레이어에 원본 JSON 을 200자까지 적습니다. 그림을 바꿀 수도, 아닐 수도 있습니다.
+- **⚠ Layers with a value this version cannot express.** 마스크나 채움 하나에만 걸린 blend mode 같은 값입니다. 레이어에 `⚠ not expressed:` 와 Figma 의 값을 적습니다. 하나하나 어떻게 할지 정하세요. 정하기 전에는 spec 이 완결된 것이 아닙니다.
+- **⚠ Text that could not be read.** Figma 가 글자 없이 돌려준 텍스트입니다. 그 문구는 따로 물어봐야 합니다.
+- **Variables.** 값은 정확하고 이름만 모르는 변수입니다. 문서 끝의 표에 id, 값, 쓰인 곳이 있습니다.
+
+화면이 빠졌거나 `--screens` 로 일부만 내보냈다면 그 사실도 여기에 적습니다. 고르지 않은 화면이라도 문제가 있으면 이름을 적습니다.
+
+**Layers** 가 화면입니다. `same as above` 는 바로 앞 레이어를 새 위치에, 문구가 다르면 새 문구로 되풀이한다는 뜻입니다. 숨은 레이어는 부모 아래에 `hidden, not drawn` 으로 이름만 적고, 구현하면 안 됩니다. 자세한 값은 JSON 내보내기에 있습니다.
+
+### 변수 이름
+
+Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Enterprise 플랜 제외). 이름을 안다면 JSON 파일에 적어 `compile` 에 `--variable-defs` 로 넘기세요. spec 끝의 표에 나오는 id 마다 이름을 적습니다.
+
+```json
+{"VariableID:12:34": {"name": "primary/500"}}
 ```
 
-- **Compiled** 는 정확한 값입니다. 적힌 그대로 구현합니다.
-- **Not compiled** 는 Figma 가 돌려줬고 도구도 아는 값인데 표현하지 못하는 것입니다(예: `GRADIENT_RADIAL` fill, 벡터 외곽선, 마스크). 해당 노드에 `⚠ Not compiled: ...` 줄로 남습니다. 화면 제목 아래에 적힌 원본 증거 파일에서 값을 읽거나, 시안 담당자에게 미결이라고 알리세요. 이 숫자가 0 보다 크면 spec 을 완결본으로 취급하지 마세요.
-- **Preserved opaque** 는 증거에 그대로 둔 속성입니다. 식별자 같은 메타데이터는 spec 에 다시 적지 않습니다. 회전·클리핑·점선 테두리처럼 결과를 바꾸는 속성은 기본값이 아니면 해당 노드의 "also set in Figma" 아래에 적습니다.
-- **Accounting violations** 는 컴파일러가 아예 분류하지 못한 속성입니다. 하나라도 있으면 `export-design` 이 거부하고, `--allow-incomplete` 를 주면 하나하나 나열합니다.
-- **Unresolved variables** 는 디자인 토큰에 묶여 있지만 그 이름이 증거에 없는 값입니다. 값은 정확하고 옆에 변수 id 가 적힙니다.
-- **Unreadable text nodes** 는 Figma 가 글자 없이 돌려준 텍스트 노드입니다. 문구가 빠졌다는 뜻이라 있을 때만 이 줄이 나오고 노드마다 나열합니다.
-
-이미지 fill 도 같은 방식으로 표시합니다. 이 도구는 이미지를 내려받지 않으므로, 자산 목록이 비어 있다고 시안에 이미지가 없다는 뜻은 아닙니다.
-
-화면이 빠졌거나 `--screens` 로 일부만 내보냈다면 Fidelity 블록 위에 그 사실을 적습니다. 선택하지 않은 화면이라도 문제가 있으면 이름을 적습니다.
+그러면 spec 에 `#FF8383 (primary/500)` 처럼 나옵니다. Figma MCP 의 `get_variable_defs` 가 돌려주는 것처럼 id 없이 이름과 값만 있는 목록은 레이어와 짝지을 수 없습니다.
 
 ## 알려진 한계
 
 - 추출은 Figma 데이터만큼만 완전합니다. 안 그린 상태, 반응형 의도, 로케일 규칙은 파일에 없으니 PRD 나 사람이 정해야 합니다.
-- 일부 값은 표현하지 못하고 `Not compiled` 로 나열합니다(방사형 등 비선형 그라디언트, 레이어 blend mode, 벡터 외곽선, 마스크, 그리드 오토 레이아웃). 드러낼 뿐 해결한 것은 아닙니다.
-- 이미지 fill 은 감지하지만 이미지 바이트는 받지 않습니다.
-- 변수(디자인 토큰) 이름은 Figma MCP `get_variable_defs` 결과를 `--variable-defs` 로 넘겨야 나옵니다. REST Variables API 는 Enterprise 전용입니다.
+- 일부 값은 `⚠ not expressed` 로 표시할 뿐 풀지 못합니다(마스크, 채움 하나에만 걸린 blend mode, CSS 로 똑같이 칠할 수 없는 그라디언트).
+- 그래픽의 모양과 이미지 채움의 바이트는 받지 않습니다. 무엇을 내보내야 하는지는 spec 에 적힙니다.
+- 밑줄의 색은 Figma REST 데이터에 없습니다. 밑줄이 있는 곳에 그 사실을 적습니다.
 - 렌더 PNG 는 헤더(시그니처, IHDR 청크, 크기)만 검사합니다. 픽셀은 읽지 않습니다.
 - MCP 폴백(`compile --input`)은 스타일 계약이 좁고, 문구가 원문 그대로가 아니라 앞뒤 공백을 잘라낸 것이며, 수집 완전성 증명이 없습니다.
 - 검증 모드(아래): "슬롯에 실제 데이터가 들어갔다"는 검사는 진짜 API 에 연결됐다는 증명이 아닙니다. 로케일마다 형식이 바뀌는 데이터(`1` / `1개`)는 고정 문구로 잘못 판정될 수 있습니다. 동작은 사람이 쓴 E2E 가 검증하는 만큼만 확인합니다. 픽셀 비교는 허용치 기반의 보조 수단입니다.

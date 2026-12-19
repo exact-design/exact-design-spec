@@ -20,7 +20,37 @@ Formerly `figma-lossless`. 1.0 renamed everything and retired the enforcement ho
 
 ## Why
 
-Hand an agent a Figma link and say "build this", and the design gets paraphrased: `#F7F8F9` becomes "light grey", an 8px gap becomes "some spacing". This tool reads the Figma REST data for the frames you name, pinned to one file version, accounts for every property Figma returned, and writes a document with the exact values. Anything it cannot turn into a value is listed as such, so a gradient it could not express is never mistaken for a gradient that did not exist.
+Hand an agent a Figma link and say "build this", and the design gets paraphrased: `#F7F8F9` becomes "light grey", an 8px gap becomes "some spacing". This tool reads the Figma REST data for the frames you name, pinned to one file version, and writes a short document with the exact values: one line per layer. A value it cannot express gets a `⚠` with what Figma sent, so a diamond gradient, which CSS does not have, is never mistaken for no gradient.
+
+## What a spec looks like
+
+Part of the tool's own output for a small made-up screen:
+
+```markdown
+## Before you start
+
+- Graphics to export from Figma (3): `5:01` Mail, `5:11` Mail, `5:21` Mail. A `graphic` line gives place, size and colors, never the shape: export the node it names. The file already has its colors, opacity, effects and rotation.
+- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it.
+- Fonts: Rubik 500, 600, 700.
+
+## Layers
+
+- frame "Create account" 393×852 at (0, 0): background #FFFFFF
+  - frame "Form" 353×200 at (20, 60): column; gap 24; padding 4 0 0 0; width hug; height hug
+    - text "Create account" 250×44 at (20, 64): Rubik 600 36/44; tracking -0.36; #404040
+    - text "First line\nsecond\u00a0line" 120×24 at (20, 132): Rubik 500 16/24; #404040
+    - text "Questions? Contact support" 120×24 at (20, 180): Rubik 500 16/24; #404040
+      - "Contact support" → weight 700; #7797F0
+  - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
+  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
+  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside; radius 8
+    - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
+    - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
+  - same as above at (20, 460); texts: "Phone"; ids: `5:11`
+  - same as above at (20, 520); texts: "Password"; ids: `5:21`
+```
+
+Positions are measured from the screen's corner, sizes are CSS px, and text is quoted exactly. The top of every spec explains the words it uses. [More on reading one](#reading-a-spec).
 
 ## Quickstart
 
@@ -56,47 +86,59 @@ Install once from git (there is no PyPI or npm package):
 pipx install git+https://github.com/joonseong11/exact-spec
 ```
 
-`uv tool install` takes the same address. To run it without installing anything:
-
-```bash
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec --help
-```
-
-Then three commands. Both values come from the frame's URL: the file key is the part after `/design/`, and `node-id=12-34` becomes `12:34`. Separate several frames with commas.
+`uv tool install` takes the same address. Then three commands. Both values come from the frame's URL: the file key is the part after `/design/`, and `node-id=12-34` becomes `12:34`. Separate several frames with commas.
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
 
-exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output evidence --include-images
-exact-spec compile --rest-input evidence --output bundle --feature-id my-feature
-exact-spec export-design --bundle bundle --output spec.md
+exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+```
+
+Keep the `&&`. Without it, a failed `collect` is followed by a spec made from whatever an earlier run left behind. Give each Figma file its own directory for the same reason.
+
+If only rendered images failed, `collect` still exits `2` and prints `"complete": true` with `"imagesComplete": false`. The spec does not use those images, so run the other two commands anyway. Run `collect` again later if you want the pictures.
+
+To run all this without installing anything, put `uvx --from git+https://github.com/joonseong11/exact-spec` in front of every `exact-spec`, in the examples below as well:
+
+```bash
+FILE_KEY="AbC123"
+NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
+
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/joonseong11/exact-spec exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 Leave out layers nobody should build, with everything inside them:
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,Home Indicator"
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
 ```
 
 Export some of the screens. The spec says how many of the bundle's screens it covers:
 
 ```bash
-exact-spec export-design --bundle bundle --output home.md --screens "12:34"
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
 ```
 
-Get the same content as JSON, or a Markdown spec that also keeps zero values and the style of hidden layers:
+Get the content as JSON, with hidden layers and every compiled value. Or keep Markdown and end every line with its Figma node id, or print every property Figma returned under each line, for debugging:
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.json --format json
-exact-spec export-design --bundle bundle --output spec.md --all-properties
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
 Export only the copy, as JSON or CSV, to compare with a message catalog:
 
 ```bash
-exact-spec export-copy --bundle bundle --output copy.json
-exact-spec export-copy --bundle bundle --output copy.csv --format csv
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
 ```
 
 From a source checkout, without installing:
@@ -119,7 +161,7 @@ Figma limits how often the endpoints that return a design may be called. The lim
 | rendered PNGs, with `--include-images` | 1 |
 | the file version, if the token lacks `file_metadata:read` | 1 |
 
-A very long list of frames, or one Figma cannot serve in one answer, takes more. Frames and images already collected at the current file version are not requested again. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
+A very long list of frames, or one that is too large for one answer, takes more. Frames and images already collected at the current file version are not requested again, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
 
 When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
 
@@ -129,7 +171,7 @@ When the limit is reached, `collect` stops and says when Figma allows the next r
 |---|---|
 | `evidence/` | What the Figma REST API returned, one file per frame with a SHA-256 hash, pinned to one file version, plus rendered PNGs (header checked, not decoded). Records what was asked for and what arrived. |
 | `bundle/` | The compiled Design IR and per-property accounting. Machine-shaped; input to the exports. |
-| `spec.md` | One readable document: element tree in Figma's parent/child order, exact copy on the node that shows it, geometry, color, type, effects, layout, per-range text styles, design tokens. Layers hidden in the design are marked "must not render". |
+| `spec.md` | The document to build from: one line per visible layer, in Figma's order, with its exact text, size, position, layout, colors, type and effects. Lists up front what it does not hold: graphics to export, images, values it could not express. |
 | `copy.json` | Every string exactly as Figma stores it, spaces and line breaks included, with its node id, its screen and `visible`. Text on hidden layers is included with `visible: false`. |
 
 `evidence/` and `bundle/` contain local paths and short-lived asset URLs, so `collect` and `compile` write a `.gitignore` containing `*` into them. They never change an existing `.gitignore`, and never write one at the root of a git repository. If that leaves the output unignored, they warn on stderr.
@@ -139,48 +181,52 @@ When the limit is reached, `collect` stops and says when Figma allows the next r
 | Command | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
-| `compile` | compiled; missing screens are on stderr, `accountingViolations` is in the output | | bad input, or evidence from another file version than its manifest says |
-| `export-design` | spec written | refused: a requested screen was never collected, the bundle has no screens, or a selected screen has accounting violations | bad input |
+| `compile` | compiled; missing screens are on stderr, and `accountingViolations` in the output counts properties this version does not know | | bad input, or evidence from another file version than its manifest says |
+| `export-design` | spec written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
 | `export-copy` | written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
 
 A usage error, such as a misspelled option or a missing argument, exits `2` for every command and prints a line starting with `usage:`.
 
-`compile` exits `0` even with screens missing or accounting violations. The exports are what refuse. To export anyway, with the gap written into the spec or, for copy, reported on stderr and in the printed summary:
+`compile` exits `0` even with screens missing. The exports are what refuse. To export anyway, with the missing screens named in the spec or, for copy, on stderr and in the printed summary:
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md --allow-incomplete
-exact-spec export-copy --bundle bundle --output copy.json --allow-incomplete
+exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
+exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
-## Reading the Fidelity summary
+A property this version does not know, or cannot express, does not stop the export. It is marked in the spec and counted on stderr.
 
-`spec.md` opens with a Fidelity block:
+## Reading a spec
 
-```text
-- Compiled: 39 property kinds across 8 nodes; values below are exact.
-- Not compiled: 7 — each is marked `⚠ Not compiled` on its node; implement it from the raw evidence.
-- Preserved opaque: 17 property kinds kept verbatim in the evidence. Metadata is not repeated here; one that changes the result is stated on its node unless it has its default value.
-- Accounting violations: 0
-- Unresolved variables: 1 — the value is exact, only the token name is unknown; the variable id is on the node. Compile with `--variable-defs` to name them.
+**Before you start** lists what is not in the layer lines:
+
+- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. Export that node from Figma as SVG (select the layer, then *Export* in the right panel), or get all of them in one request from [Figma's images endpoint](https://developers.figma.com/docs/rest-api/file-endpoints/) with `format=svg`. The [skill](./skills/exact-spec/SKILL.md) has the command.
+- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded.
+- **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
+- **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
+- **⚠ Text that could not be read.** Figma returned a text layer without its characters, so ask for that copy.
+- **Variables.** The values are exact; only the names are missing. A table at the end lists each variable's id, value and use.
+
+If screens are missing, or you exported only some of them with `--screens`, this part says so and names every screen that has a problem, including the ones you left out.
+
+**Layers** is the screen. `same as above` repeats the layer before it, with new positions and, where they differ, new texts. Hidden layers are named at their parent as `hidden, not drawn` and must not be built; the JSON export has their details.
+
+### Variable names
+
+Figma's REST API gives the id of a variable but not its name, unless the file is on an Enterprise plan. If you know the names, put them in a JSON file and pass it to `compile` with `--variable-defs`. Each name must be listed under its id, as in the table at the end of the spec:
+
+```json
+{"VariableID:12:34": {"name": "primary/500"}}
 ```
 
-- **Compiled** values are exact. Implement them as written.
-- **Not compiled** is something Figma returned and the tool knows about but cannot express, such as a `GRADIENT_RADIAL` fill, a vector outline or a mask. Each one is a `⚠ Not compiled: ...` line on its node. Read the value from the raw evidence file named under the screen heading, or tell whoever owns the design that it is open. Do not treat the spec as complete while this count is above zero.
-- **Preserved opaque** properties stay in the evidence. Identifiers and other metadata are not repeated in the spec. One that can change the result, such as a rotation, clipping or a dashed stroke, is listed on its node under "also set in Figma" unless it has its default value.
-- **Accounting violations** are properties the compiler could not classify at all. `export-design` refuses to run until there are none, or lists each one when you pass `--allow-incomplete`.
-- **Unresolved variables** are bound to a design token whose name the evidence does not contain. The value is exact and the variable id is next to it.
-- **Unreadable text nodes** came back from Figma without characters, so their copy is missing. The line appears only when there are any, and each node is listed.
-
-Image fills are flagged the same way, because the tool does not download them and an empty asset list does not mean the design has no images.
-
-If screens are missing, or you exported only some of them with `--screens`, the lines above the Fidelity block say so and name every screen that has a problem, including the ones you left out.
+The spec then says `#FF8383 (primary/500)`. A list of names and values without ids, which is what Figma's MCP tool `get_variable_defs` returns, cannot be matched to layers.
 
 ## Known limits
 
 - The extract path is only as complete as the Figma data: states nobody drew, responsive intent and locale rules are not in the file. Settle them with a PRD or a person.
-- Some values are listed as `Not compiled` rather than expressed: radial and other non-linear gradients, layer blend modes, vector outlines, masks, grid auto layout. They are visible, not solved.
-- Image fills are detected but their image bytes are not fetched.
-- Variable (design token) names need the Figma MCP `get_variable_defs` output, passed with `--variable-defs`; the REST Variables API is Enterprise-only.
+- Some values are marked `⚠ not expressed` rather than solved: masks, the blend mode of a single fill, and gradients CSS cannot paint exactly.
+- The shapes of graphics and the bytes of image fills are not fetched; the spec says which to export.
+- The color of an underline is not in Figma's REST data. The spec says so where it matters.
 - Rendered PNGs get a header check (signature, IHDR chunk, dimensions). Their pixels are not decoded.
 - The MCP fallback (`compile --input`) extracts a narrower style contract, has trimmed rather than verbatim copy, and has no collection-completeness proof.
 - Verify mode (below): a passing "real data in the slot" check is not proof of a real API connection; locale-dependent formats (`1` / `1 item`) can be misjudged as fixed copy; behavior is only checked as far as a human-written E2E test goes; pixel comparison is tolerance-based and secondary.
