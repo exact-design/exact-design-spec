@@ -497,12 +497,16 @@ class CollectorTest(unittest.TestCase):
         FigmaCollector(
             self._options(self._file_handler("a"), ["1:1"], file_key="FILEA")
         ).collect()
-        manifest = FigmaCollector(
-            self._options(self._file_handler("b", fail=True), ["1:1"], file_key="FILEB")
-        ).collect()
-        self.assertFalse(manifest["complete"])
-        self.assertEqual(manifest["perNode"], {})
-        self.assertEqual(self._stored(), {})
+        stored = self._stored()
+        # Not a manifest of FILEB, and not a result: FILEA's evidence stays FILEA's.
+        with self.assertRaises(CollectorError) as raised:
+            FigmaCollector(
+                self._options(self._file_handler("b", fail=True), ["1:1"], file_key="FILEB")
+            ).collect()
+        self.assertIn("(file FILEA, version 5) is unchanged", str(raised.exception))
+        manifest = read_json(self.output / "rest" / "collection-manifest.json")
+        self.assertEqual(manifest["fileKey"], "FILEA")
+        self.assertEqual(self._stored(), stored)
 
     def test_a_node_the_previous_run_rejected_is_fetched_again(self) -> None:
         # The rejected response is on disk with a matching hash.

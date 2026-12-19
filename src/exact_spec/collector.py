@@ -26,7 +26,6 @@ from .util import (
     refuse_escaping_outputs,
     resolve_within,
     safe_slug,
-    write_json,
 )
 
 
@@ -38,17 +37,22 @@ DEFAULT_BACKOFF_FACTOR = 2.0
 # A wait above this is refused instead of slept: on a small plan Figma can ask
 # for days.
 DEFAULT_MAX_WAIT_SECONDS = 60.0
+# All waits of one run together. Past this the run stops, as it does at the cap.
+MAX_TOTAL_WAIT_SECONDS = 300.0
 # A shorter wait passes without a word on stderr.
 _ANNOUNCED_WAIT_SECONDS = 5.0
 RATE_LIMIT_DOCS_URL = "https://developers.figma.com/docs/rest-api/rate-limits/"
 # Node ids are sent in the URL, so a long list takes more than one request.
 MAX_URL_LENGTH = 4000
-# Statuses that can mean "this batch is too much", next to any 5xx.
+# Statuses that mean "this batch is too much". A 5xx is not one of them: the
+# server is down for half the nodes too, and every half costs its own retries.
 _SPLITTABLE_STATUSES = frozenset({400, 413, 414})
 _ALLOWED_API_HOST = "api.figma.com"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
+_MANIFEST = "rest/collection-manifest.json"
 # Everything this collector writes, relative to the output directory.
-_OUTPUTS = ("rest", "rest/nodes", "rest/images", "rest/collection-manifest.json")
+_OUTPUTS = ("rest", "rest/nodes", "rest/images", _MANIFEST)
+_EVIDENCE_DIRECTORIES = (Path("rest/nodes"), Path("rest/images"))
 # `KEY=value` names a token file may use to name a Figma credential. Names
 # must be unambiguously Figma-scoped (FIGMA_TOKEN, FIGMA_READ_TOKEN,
 # FIGMA_API_TOKEN, ...) so a shared .env can never leak an unrelated secret.
@@ -59,6 +63,7 @@ _EXPORT_PREFIX = re.compile(r"^export\s+")
 # Manifest fields that mark a node file as cut out of a larger response.
 _SLICE_KEYS = ("slice", "fullResponseSha256")
 _TOKEN_IN_BODY = "response contains the Figma token; it was not written to disk"
+_TOKEN_IN_URL = "the address contains the Figma token; it was not requested"
 
 
 class CollectorError(ValueError):
@@ -75,12 +80,35 @@ class _RequestTimedOut(CollectorError):
     """No answer in time; a batch that does this may just be too large."""
 
 
-class _LimitReached(CollectorError):
-    """Figma's rate limit, with a wait this run will not sit out.
+class _RunStopped(CollectorError):
+    """This run asks for nothing more; what it collected is kept.
 
     `reason` is recorded for each thing that was not collected. `str()` is the
     full message for the person running the command.
     """
+
+    reason: str
+
+
+_RESUME_HINT = (
+    "The evidence collected so far is kept, and running the same command again "
+    "later asks only for what is missing."
+)
+
+
+class _WaitedEnough(_RunStopped):
+    """Retries that would take the run past `MAX_TOTAL_WAIT_SECONDS`."""
+
+    def __init__(self, cause: str, wait: float):
+        self.reason = (
+            f"{cause}, and the next wait ({_human_duration(wait)}) would take this run past "
+            f"{MAX_TOTAL_WAIT_SECONDS / 60:g} minutes of waiting in total"
+        )
+        super().__init__(f"{self.reason}. This run stopped asking. {_RESUME_HINT}")
+
+
+class _LimitReached(_RunStopped):
+    """Figma's rate limit, with a wait this run will not sit out."""
 
     def __init__(self, headers: dict[str, str], token: str):
         details = [
@@ -102,10 +130,8 @@ class _LimitReached(CollectorError):
             )
         ).replace(token, "[token removed]")
         message = (
-            f"{self.reason}. This run stopped asking Figma. The evidence "
-            "collected so far is kept, and running the same command again later "
-            "asks only for what is missing. About the limits: "
-            f"{RATE_LIMIT_DOCS_URL}"
+            f"{self.reason}. This run stopped asking Figma. {_RESUME_HINT} "
+            f"About the limits: {RATE_LIMIT_DOCS_URL}"
         )
         link = _upgrade_link(headers)
         if link and token not in link:
@@ -234,6 +260,41 @@ def _resolve_expected_node_ids(
     return sorted(ids)
 
 
+def _refuse_token_in_url(url: str, token: str) -> None:
+    """Refuse an address a server built around the token, %-encoded or not."""
+
+    while token:
+        if token in url:
+            raise CollectorError(_TOKEN_IN_URL)
+        decoded = urllib.parse.unquote(url)
+        if decoded == url:
+            return
+        url = decoded
+
+
+_JSON_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|(.))", re.S)
+_JSON_CONTROLS = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _holds_token(body: bytes, token: str) -> bool:
+    """Whether a body spells the token, literally or with JSON escapes.
+
+    The escapes are undone in the text itself, not by parsing it, so this also
+    covers what a parser drops: a repeated key, a body that is not valid JSON.
+    """
+
+    if token.encode("utf-8") in body:
+        return True
+    if b"\\" not in body:
+        return False
+    return token in _JSON_ESCAPE.sub(
+        lambda match: chr(int(match[1], 16))
+        if match[1]
+        else _JSON_CONTROLS.get(match[2], match[2]),
+        body.decode("utf-8", "replace"),
+    )
+
+
 def _validate_figma_api_url(value: str) -> None:
     parsed = urllib.parse.urlparse(value)
     if (
@@ -249,6 +310,7 @@ def _validate_figma_api_url(value: str) -> None:
 class _FigmaApiOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _validate_figma_api_url(newurl)
+        _refuse_token_in_url(newurl, req.get_header("X-figma-token", ""))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -369,6 +431,7 @@ def _request_with_retry(
     backoff_base_seconds: float,
     backoff_factor: float,
     max_wait_seconds: float,
+    may_wait: Callable[[float], bool],
     sleep: Callable[[float], None],
     timeout: float,
     retry_timeouts: bool = True,
@@ -377,7 +440,7 @@ def _request_with_retry(
 
     Gives up, with the last answer or error, when the attempts run out or when
     the next wait would be longer than `max_wait_seconds`. Such a wait is never
-    slept.
+    slept. A wait `may_wait` turns down ends the whole run instead.
     """
 
     attempt = 1
@@ -403,12 +466,14 @@ def _request_with_retry(
             kind = _RequestTimedOut if timed_out else CollectorError
             raise kind(f"request to Figma API failed: {error}") from error
 
+        cause = (
+            f"HTTP {response.status} from {urllib.parse.urlparse(url).hostname}"
+            if response is not None
+            else "the request timed out" if timed_out else "the request failed"
+        )
+        if not may_wait(wait):
+            raise _WaitedEnough(cause, wait)
         if wait >= _ANNOUNCED_WAIT_SECONDS:
-            cause = (
-                f"HTTP {response.status} from {urllib.parse.urlparse(url).hostname}"
-                if response is not None
-                else "the request timed out" if timed_out else "the request failed"
-            )
             _notice(
                 f"waiting {math.ceil(wait)} seconds before trying again: {cause} "
                 f"(attempt {attempt} of {max_attempts})"
@@ -514,6 +579,15 @@ def _validate_node_payload(
     nodes = data.get("nodes")
     if not isinstance(nodes, dict) or nodes.get(node_id) is None:
         return False, f"node {node_id} missing from response"
+    node = nodes[node_id]
+    document = node.get("document") if isinstance(node, dict) else None
+    if not isinstance(document, dict):
+        return False, f"the response for node {node_id} has no document"
+    if document.get("id") != node_id:
+        return False, (
+            f"the response for node {node_id} holds another node, "
+            f"{document.get('id')!r}"
+        )
     reported = _response_version(body)
     if pinned_version is not None and reported is not None:
         if reported != str(pinned_version):
@@ -599,14 +673,16 @@ def _validate_image_payload(body: bytes) -> str | None:
     return None
 
 
-def _validate_image_url(value: str) -> None:
+def _validate_image_url(value: str, token: str) -> None:
     """Check scheme/credential hygiene on a temporary Figma render URL.
 
     Rendered-image URLs are pre-signed storage links on a host Figma picks
     per-request, so — unlike `_validate_figma_api_url` — this cannot pin a
-    single hostname. It still refuses non-https and embedded credentials.
+    single hostname. It still refuses non-https, embedded credentials and an
+    address with the Figma token in it.
     """
 
+    _refuse_token_in_url(value, token)
     parsed = urllib.parse.urlparse(value)
     if (
         parsed.scheme != "https"
@@ -620,28 +696,30 @@ def _validate_image_url(value: str) -> None:
 
 
 class _RenderedImageRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, token: str):
+        self._token = token
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _validate_image_url(newurl)
+        _validate_image_url(newurl, self._token)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_image_opener = urllib.request.build_opener(_RenderedImageRedirectHandler())
-
-
 def default_image_transport(
-    url: str, headers: dict[str, str], timeout: float
+    url: str, headers: dict[str, str], timeout: float, token: str = ""
 ) -> HTTPResponse:
     """Download a temporary rendered-image URL. Never sends the Figma token.
 
     The URL's host is not api.figma.com, so this never reuses `default_transport`
     or its headers — a bearer token has no business leaving api.figma.com.
+    `token` is only for refusing an address or a redirect that contains it.
     """
 
-    _validate_image_url(url)
+    _validate_image_url(url, token)
     request = urllib.request.Request(url, headers=headers)
+    opener = urllib.request.build_opener(_RenderedImageRedirectHandler(token))
     try:
-        with _image_opener.open(request, timeout=timeout) as response:
-            _validate_image_url(response.geturl())
+        with opener.open(request, timeout=timeout) as response:
+            _validate_image_url(response.geturl(), token)
             content_length = response.headers.get("Content-Length")
             if content_length is not None:
                 try:
@@ -671,24 +749,86 @@ def default_image_transport(
         return HTTPResponse(error.code, dict(error.headers or {}), error.read())
 
 
+@dataclass
+class _Run:
+    """What one `collect` has so far: enough to write a manifest at any moment."""
+
+    file_info: dict[str, Any]
+    expected_ids: list[str]
+    # The manifest on disk, if it describes this file and version.
+    reusable: dict[str, Any] | None
+    # The manifest on disk, if it describes another. None once replaced.
+    replaced: dict[str, Any] | None
+    per_node: dict[str, Any] = field(default_factory=dict)
+    reasons: dict[str, str] = field(default_factory=dict)
+    images: dict[str, Any] = field(default_factory=dict)
+    image_reasons: dict[str, str] = field(default_factory=dict)
+    # Received, but not on disk yet.
+    unsaved: dict[Path, bytes] = field(default_factory=dict)
+
+    @property
+    def version(self) -> str:
+        return self.file_info["fileVersion"]
+
+    @property
+    def collected_ids(self) -> list[str]:
+        return [
+            node_id
+            for node_id in self.expected_ids
+            if node_id in self.per_node and node_id not in self.reasons
+        ]
+
+    @property
+    def must_keep_replaced(self) -> bool:
+        """The directory holds good evidence and this run has none to replace it."""
+
+        return (
+            self.replaced is not None
+            and bool(self.replaced.get("collectedNodeIds"))
+            and not self.collected_ids
+        )
+
+
+def _staged_path(path: Path, sha256: str) -> Path:
+    """Where a file waits until the manifest that records it is on disk."""
+
+    return path.with_name(f".{path.name}.{sha256[:16]}.new")
+
+
+def _write_new(path: Path, body: bytes) -> None:
+    """Create a file. Whatever held the name, a link included, is let go first."""
+
+    path.unlink(missing_ok=True)
+    with path.open("xb") as file:
+        file.write(body)
+
+
 class FigmaCollector:
     def __init__(self, options: CollectOptions):
         self.options = options
         self.output_dir = options.output_dir.resolve()
         self.transport = options.transport or default_transport
-        self.image_transport = options.image_transport or default_image_transport
+        self.image_transport = options.image_transport or self._default_image_transport
         self._token = ""
         self._headers: dict[str, str] = {}
-        # Set once Figma's limit ends the run; nothing is requested after that.
-        self._limit: _LimitReached | None = None
+        # Set once something ends the run; nothing is requested after that.
+        self._stopped: _RunStopped | None = None
+        self._waited = 0.0
 
     def collect(self) -> dict[str, Any]:
-        """Pin the file version, then fetch what is not on disk at that version."""
+        """Pin the file version, then fetch what is not on disk at that version.
+
+        Progress is saved after every request that brought something, so a run
+        that is killed leaves a manifest the next one continues from. Evidence
+        of another file or version stays until the first node of this one is
+        accepted.
+        """
 
         token = resolve_token(self.options.token_file)
         self._token = token
         self._headers = {"X-Figma-Token": token, "Accept": "application/json"}
-        self._limit = None
+        self._stopped = None
+        self._waited = 0.0
         if token in self.options.file_key:
             raise CollectorError("The file key contains the Figma token")
         expected_ids = _resolve_expected_node_ids(
@@ -703,85 +843,126 @@ class FigmaCollector:
         nodes_dir = resolve_within(self.output_dir, "rest/nodes", label="nodes directory")
         nodes_dir.mkdir(parents=True, exist_ok=True)
         ensure_gitignore_all(self.output_dir, ("rest",))
-        manifest_path = resolve_within(
-            self.output_dir, "rest/collection-manifest.json", label="collection manifest"
-        )
 
         file_info = self._look_up_file()
-        file_version = file_info["fileVersion"]
-
-        previous_manifest = self._load_previous_manifest(manifest_path)
+        previous = self._load_previous_manifest()
         # Version numbers are only comparable inside one file.
-        can_resume = (
-            previous_manifest is not None
-            and previous_manifest.get("fileKey") == self.options.file_key
-            and str(previous_manifest.get("fileVersion")) == file_version
+        same = (
+            previous is not None
+            and previous.get("fileKey") == self.options.file_key
+            and str(previous.get("fileVersion")) == file_info["fileVersion"]
         )
-        reusable = previous_manifest if can_resume else None
-
-        per_node: dict[str, Any] = {}
-        reasons: dict[str, str] = {}
+        run = _Run(
+            file_info,
+            expected_ids,
+            reusable=previous if same else None,
+            replaced=None if same else previous,
+        )
         to_fetch: list[str] = []
         for node_id in expected_ids:
-            entry = self._reuse_node(node_id, reusable, file_version)
+            entry = self._reuse_node(node_id, run)
             if entry is None:
                 to_fetch.append(node_id)
             else:
-                per_node[node_id] = entry
-        self._fetch_nodes(to_fetch, file_version, per_node, reasons)
+                run.per_node[node_id] = entry
+            # Also when no images were asked for, so the manifest keeps them.
+            image = self._reuse_image(node_id, run)
+            if image is not None:
+                run.images[node_id] = image
+        self._fetch_nodes(to_fetch, run)
+        if run.must_keep_replaced:
+            raise CollectorError(self._nothing_collected(run))
+        if self.options.include_images:
+            self._collect_images(run)
+        return self._save(run, finished=True)
 
-        if self._limit is not None:
-            _notice(str(self._limit))
-            if previous_manifest is not None and not can_resume and all(
-                reasons.get(node_id) == self._limit.reason for node_id in expected_ids
-            ):
-                # Nothing of this file or version arrived, so nothing on disk
-                # changed. Writing a manifest would only discard the old run.
-                raise CollectorError(
-                    "Nothing was collected. The evidence an earlier run left in "
-                    f"this directory (file {previous_manifest.get('fileKey')}, "
-                    f"version {previous_manifest.get('fileVersion')}) is unchanged."
-                )
+    def _nothing_collected(self, run: _Run) -> str:
+        why = ""
+        if self._stopped is None:
+            failed = [f"{node_id}: {reason}" for node_id, reason in run.reasons.items()]
+            why = " (" + "; ".join(failed[:3])
+            why += f"; and {len(failed) - 3} more)" if len(failed) > 3 else ")"
+            # A reason can quote the server; keep control characters off the terminal.
+            why = "".join(
+                character if character.isprintable() else "?"
+                for character in self._without_token(why)
+            )
+        return (
+            f"Nothing was collected{why}. The evidence an earlier run left in "
+            f"this directory (file {run.replaced.get('fileKey')}, "
+            f"version {run.replaced.get('fileVersion')}) is unchanged."
+        )
 
-        collected_ids = [
-            node_id
-            for node_id in expected_ids
-            if node_id in per_node and node_id not in reasons
-        ]
+    def _manifest(self, run: _Run, finished: bool) -> dict[str, Any]:
+        collected_ids = run.collected_ids
+        per_node = {
+            node_id: dict(run.per_node[node_id])
+            for node_id in run.expected_ids
+            if node_id in run.per_node
+        }
+        for node_id in collected_ids:
+            if node_id in run.images:
+                per_node[node_id]["image"] = run.images[node_id]
         manifest = {
             "fileKey": self.options.file_key,
-            **file_info,
-            "expectedNodeIds": expected_ids,
+            **run.file_info,
+            "expectedNodeIds": run.expected_ids,
             "collectedNodeIds": collected_ids,
-            "perNode": {
-                node_id: per_node[node_id]
-                for node_id in expected_ids
-                if node_id in per_node
-            },
-            "complete": collected_ids == expected_ids,
+            "perNode": per_node,
+            "complete": finished and collected_ids == run.expected_ids,
             "failures": [
-                {"id": node_id, "reason": reasons[node_id]}
-                for node_id in expected_ids
-                if node_id in reasons
+                {"id": node_id, "reason": run.reasons[node_id]}
+                for node_id in run.expected_ids
+                if node_id in run.reasons
             ],
             # Nodes whose response did not state its own version, so the pin
             # could be requested but not confirmed. Not a failure.
             "versionUnconfirmedNodeIds": [
                 node_id
-                for node_id in expected_ids
-                if node_id in per_node and per_node[node_id]["responseVersion"] is None
+                for node_id, entry in per_node.items()
+                if entry["responseVersion"] is None
             ],
         }
         if self.options.include_images:
-            images_result = self._collect_images(collected_ids, file_version, reusable)
-            manifest["imagesComplete"] = images_result["complete"]
-            manifest["imageFailures"] = images_result["failures"]
-            for node_id, image_entry in images_result["perNode"].items():
-                per_node[node_id]["image"] = image_entry
-        manifest = self._without_token(manifest)
-        write_json(manifest_path, manifest)
-        if previous_manifest is not None and not can_resume:
-            self._remove_replaced_evidence(previous_manifest, manifest)
+            manifest["imagesComplete"] = finished and all(
+                "image" in per_node.get(node_id, {}) for node_id in run.expected_ids
+            )
+            # Only images of collected nodes: a node that failed is in `failures`.
+            manifest["imageFailures"] = [
+                {"id": node_id, "reason": run.image_reasons[node_id]}
+                for node_id in collected_ids
+                if node_id in run.image_reasons
+            ]
+        return self._without_token(manifest)
+
+    def _save(self, run: _Run, *, finished: bool = False) -> dict[str, Any]:
+        """Put what arrived, and a manifest that records it, on disk.
+
+        New files are first written beside the old ones, then the manifest is
+        replaced, then the new files take their names. Killed before the
+        manifest, the earlier evidence is whole; killed after it, the next run
+        finds the waiting files by the recorded hash (`_recorded_bytes`).
+        """
+
+        manifest = self._manifest(run, finished)
+        staged = []
+        for path, body in run.unsaved.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            waiting = _staged_path(path, hashlib.sha256(body).hexdigest())
+            _write_new(waiting, body)
+            staged.append((waiting, path))
+        manifest_path = self.output_dir / _MANIFEST
+        # Named per process, so two runs never write into one file.
+        temporary = manifest_path.with_name(f".{manifest_path.name}.{os.getpid()}.new")
+        text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+        _write_new(temporary, text.encode("utf-8"))
+        os.replace(temporary, manifest_path)
+        for waiting, path in staged:
+            os.replace(waiting, path)
+        run.unsaved.clear()
+        if run.replaced is not None:
+            self._remove_replaced_evidence(run.replaced, manifest)
+            run.replaced = None
         return manifest
 
     def _look_up_file(self) -> dict[str, Any]:
@@ -831,33 +1012,41 @@ class FigmaCollector:
             "fileVersionSource": "file",
         }
 
+    def _evidence_path(self, name: str) -> Path:
+        """A path to write to. A link at that name is replaced, never followed."""
+
+        resolve_within(self.output_dir, name, label="evidence path")
+        return self.output_dir / name
+
     def _node_path(self, node_id: str) -> Path:
-        return resolve_within(
-            self.output_dir,
-            f"rest/nodes/{safe_slug(node_id)}.json",
-            label="node evidence path",
-        )
+        return self._evidence_path(f"rest/nodes/{safe_slug(node_id)}.json")
 
     def _image_path(self, node_id: str) -> Path:
-        return resolve_within(
-            self.output_dir,
-            f"rest/images/{safe_slug(node_id)}.png",
-            label="rendered image path",
-        )
+        return self._evidence_path(f"rest/images/{safe_slug(node_id)}.png")
 
     def _recorded_bytes(self, path: Path, entry: Any) -> bytes | None:
         """A file an earlier run stored, if it is still what that run recorded."""
 
-        if not isinstance(entry, dict) or not path.is_file():
+        recorded = entry.get("sha256") if isinstance(entry, dict) else None
+        if not isinstance(recorded, str) or not re.fullmatch(r"[0-9a-f]{64}", recorded):
             return None
-        body = path.read_bytes()
-        if hashlib.sha256(body).hexdigest() != entry.get("sha256"):
-            return None
-        return None if self._token.encode("utf-8") in body else body
+        # A run killed right after it wrote the manifest left the file waiting.
+        for candidate in (path, _staged_path(path, recorded)):
+            if not candidate.is_file():
+                continue
+            body = candidate.read_bytes()
+            if hashlib.sha256(body).hexdigest() != recorded:
+                continue
+            if _holds_token(body, self._token):
+                self._remove_recorded(entry)
+                return None
+            if candidate != path:
+                os.replace(candidate, path)
+            return body
+        return None
 
-    def _reuse_node(
-        self, node_id: str, previous: dict[str, Any] | None, file_version: str
-    ) -> dict[str, Any] | None:
+    def _reuse_node(self, node_id: str, run: _Run) -> dict[str, Any] | None:
+        previous = run.reusable
         # Only a node the previous run accepted is worth reusing. One it fetched
         # and then rejected (a wrong version, an error payload) is on disk with
         # a matching hash too, and would be rejected again forever.
@@ -866,7 +1055,7 @@ class FigmaCollector:
         entry = (previous.get("perNode") or {}).get(node_id)
         path = self._node_path(node_id)
         body = self._recorded_bytes(path, entry)
-        if body is None or not _validate_node_payload(body, node_id, file_version)[0]:
+        if body is None or not _validate_node_payload(body, node_id, run.version)[0]:
             return None
         kept = {key: entry[key] for key in _SLICE_KEYS if key in entry}
         return self._node_entry(path, body, entry.get("httpStatus", 200), kept)
@@ -882,23 +1071,19 @@ class FigmaCollector:
             **slice_fields,
         }
 
-    def _fetch_nodes(
-        self,
-        node_ids: list[str],
-        file_version: str,
-        per_node: dict[str, Any],
-        reasons: dict[str, str],
-    ) -> None:
+    def _fetch_nodes(self, node_ids: list[str], run: _Run) -> None:
         """Fetch nodes with as few requests as Figma accepts.
 
-        Fills `per_node` with what was stored and `reasons` with why a node is
-        not collected. A batch Figma cannot serve is halved until it can, or
-        until the node at fault is alone.
+        Fills `run.per_node` with what was stored and `run.reasons` with why a
+        node is not collected. A batch that is too much for Figma is halved
+        until it is not, or until the node at fault is alone.
         """
+
+        reasons = run.reasons
 
         def url_for(ids: list[str]) -> str:
             return _nodes_url(
-                self.options.base_url, self.options.file_key, ids, file_version
+                self.options.base_url, self.options.file_key, ids, run.version
             )
 
         waiting = _batches(node_ids, url_for)
@@ -909,10 +1094,10 @@ class FigmaCollector:
             try:
                 # Asking for the same large batch again would time out again.
                 response = self._request(url_for(batch), retry_timeouts=not splittable)
-            except _LimitReached as limit:
-                self._limit = limit
+            except _RunStopped as stopped:
+                reason = self._stop(stopped)
                 for node_id in [*batch, *(item for rest in waiting for item in rest)]:
-                    reasons[node_id] = limit.reason
+                    reasons[node_id] = reason
                 return
             except CollectorError as error:
                 if splittable and isinstance(error, _RequestTimedOut):
@@ -927,16 +1112,21 @@ class FigmaCollector:
                         f"HTTP {response.status}; the server asks to wait "
                         f"{_human_duration(wait)}"
                     )
-                elif splittable and (
-                    response.status in _SPLITTABLE_STATUSES or response.status >= 500
-                ):
+                elif splittable and response.status in _SPLITTABLE_STATUSES:
                     waiting[:0] = halves
                     continue
                 else:
                     reason = f"HTTP {response.status}"
                 reasons.update(dict.fromkeys(batch, reason))
                 continue
-            self._store_nodes(batch, response, file_version, per_node, reasons)
+            self._accept_nodes(batch, response, run)
+            if not run.must_keep_replaced:
+                self._save(run)
+
+    def _stop(self, stopped: _RunStopped) -> str:
+        self._stopped = stopped
+        _notice(str(stopped))
+        return stopped.reason
 
     def _refused_wait(self, response: HTTPResponse) -> float | None:
         """The wait a response asked for, when it is above the cap."""
@@ -946,15 +1136,10 @@ class FigmaCollector:
             return None
         return wait
 
-    def _store_nodes(
-        self,
-        batch: list[str],
-        response: HTTPResponse,
-        file_version: str,
-        per_node: dict[str, Any],
-        reasons: dict[str, str],
+    def _accept_nodes(
+        self, batch: list[str], response: HTTPResponse, run: _Run
     ) -> None:
-        """Write one evidence file per node and check each on its own."""
+        """Make one evidence file per node and check each on its own."""
 
         if len(batch) == 1:
             bodies, reason, slice_fields = {batch[0]: response.body}, None, {}
@@ -967,20 +1152,21 @@ class FigmaCollector:
         for node_id in batch:
             body = bodies.get(node_id)
             if body is None:
-                reasons[node_id] = reason or f"node {node_id} missing from response"
+                run.reasons[node_id] = (
+                    reason or f"node {node_id} missing from response"
+                )
+                continue
+            if _holds_token(body, self._token):
+                run.reasons[node_id] = _TOKEN_IN_BODY
                 continue
             path = self._node_path(node_id)
-            if self._token.encode("utf-8") in body:
-                path.unlink(missing_ok=True)
-                reasons[node_id] = _TOKEN_IN_BODY
-                continue
-            path.write_bytes(body)
-            per_node[node_id] = self._node_entry(
+            run.unsaved[path] = body
+            run.per_node[node_id] = self._node_entry(
                 path, body, response.status, slice_fields
             )
-            valid, problem = _validate_node_payload(body, node_id, file_version)
+            valid, problem = _validate_node_payload(body, node_id, run.version)
             if not valid:
-                reasons[node_id] = str(problem)
+                run.reasons[node_id] = str(problem)
 
     def _without_token(self, value: Any) -> Any:
         """Last guard before a write: an API error text may echo the request."""
@@ -996,37 +1182,46 @@ class FigmaCollector:
     def _remove_replaced_evidence(
         self, previous: dict[str, Any], current: dict[str, Any]
     ) -> None:
-        """Drop files an earlier file or version left in this directory.
+        """Drop files an earlier file or version left in this directory."""
 
-        Only paths the earlier manifest recorded, so nothing this collector
-        did not write is touched.
+        def files(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+            entries = manifest.get("perNode")
+            return [
+                item
+                for entry in (entries.values() if isinstance(entries, dict) else ())
+                if isinstance(entry, dict)
+                for item in (entry, entry.get("image"))
+                if isinstance(item, dict) and isinstance(item.get("path"), str)
+            ]
+
+        kept = {Path(item["path"]) for item in files(current)}
+        for item in files(previous):
+            if Path(item["path"]) not in kept:
+                self._remove_recorded(item)
+
+    def _remove_recorded(self, entry: dict[str, Any]) -> None:
+        """Delete a file an earlier run wrote, if it surely still is that file.
+
+        It has to be where this collector writes, a regular file reached
+        through no link, with the recorded SHA-256. Anything else is the
+        user's own.
         """
 
-        def paths(manifest: dict[str, Any]) -> set[str]:
-            found: set[str] = set()
-            entries = manifest.get("perNode")
-            for entry in entries.values() if isinstance(entries, dict) else ():
-                if not isinstance(entry, dict):
-                    continue
-                for item in (entry, entry.get("image")):
-                    if isinstance(item, dict) and isinstance(item.get("path"), str):
-                        found.add(item["path"])
-            return found
+        relative = Path(str(entry.get("path")))
+        if relative.parent not in _EVIDENCE_DIRECTORIES:
+            return
+        path = self.output_dir / relative
+        try:
+            if any(
+                step.is_symlink() for step in (path, path.parent, path.parent.parent)
+            ) or not path.is_file():
+                return
+            if hashlib.sha256(path.read_bytes()).hexdigest() == entry.get("sha256"):
+                path.unlink()
+        except (OSError, ValueError):
+            return
 
-        for value in paths(previous) - paths(current):
-            if not value.startswith(("rest/nodes/", "rest/images/")):
-                continue
-            try:
-                resolve_within(self.output_dir, value).unlink()
-            except (OSError, ValueError):
-                continue
-
-    def _collect_images(
-        self,
-        collected_ids: list[str],
-        file_version: str,
-        previous: dict[str, Any] | None,
-    ) -> dict[str, Any]:
+    def _collect_images(self, run: _Run) -> None:
         """Render every collected node to a PNG pinned to the collected version.
 
         Node evidence and rendered images are independent proofs: a failure
@@ -1038,46 +1233,25 @@ class FigmaCollector:
         falling back.
         """
 
-        per_node: dict[str, Any] = {}
-        reasons: dict[str, str] = {}
-        missing: list[str] = []
-        for node_id in collected_ids:
-            entry = self._reuse_image(node_id, previous)
-            if entry is None:
-                missing.append(node_id)
-            else:
-                per_node[node_id] = entry
-
-        if missing:
-            resolve_within(
-                self.output_dir, "rest/images", label="images directory"
-            ).mkdir(parents=True, exist_ok=True)
-        for batch in _batches(missing, lambda ids: self._images_url(ids, file_version)):
-            images, reason = self._rendered_image_urls(batch, file_version)
+        missing = [
+            node_id for node_id in run.collected_ids if node_id not in run.images
+        ]
+        for batch in _batches(missing, lambda ids: self._images_url(ids, run.version)):
+            urls, reason = self._rendered_image_urls(batch, run.version)
             for node_id in batch:
-                if images is None:
-                    reasons[node_id] = str(reason)
+                body = None
+                if urls is not None:
+                    body, reason = self._download_image(urls.get(node_id))
+                if body is None:
+                    run.image_reasons[node_id] = str(reason)
                     continue
-                entry, problem = self._download_image(node_id, images.get(node_id))
-                if entry is None:
-                    reasons[node_id] = str(problem)
-                else:
-                    per_node[node_id] = entry
+                path = self._image_path(node_id)
+                run.unsaved[path] = body
+                run.images[node_id] = self._image_entry(path, body)
+                self._save(run)
 
-        return {
-            "complete": not reasons,
-            "perNode": per_node,
-            "failures": [
-                {"id": node_id, "reason": reasons[node_id]}
-                for node_id in collected_ids
-                if node_id in reasons
-            ],
-        }
-
-    def _reuse_image(
-        self, node_id: str, previous: dict[str, Any] | None
-    ) -> dict[str, Any] | None:
-        node_entry = ((previous or {}).get("perNode") or {}).get(node_id)
+    def _reuse_image(self, node_id: str, run: _Run) -> dict[str, Any] | None:
+        node_entry = ((run.reusable or {}).get("perNode") or {}).get(node_id)
         entry = node_entry.get("image") if isinstance(node_entry, dict) else None
         path = self._image_path(node_id)
         body = self._recorded_bytes(path, entry)
@@ -1101,58 +1275,57 @@ class FigmaCollector:
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Ask Figma to render nodes; None and the reason when it did not."""
 
-        if self._limit is not None:
-            return None, self._limit.reason
+        if self._stopped is not None:
+            return None, self._stopped.reason
         try:
             response = self._request(self._images_url(node_ids, file_version))
-        except _LimitReached as limit:
-            self._limit = limit
-            _notice(str(limit))
-            return None, limit.reason
+        except _RunStopped as stopped:
+            return None, self._stop(stopped)
         except CollectorError as error:
             return None, str(error)
         if response.status >= 400:
             return None, f"HTTP {response.status}"
         return _validate_images_payload(response.body, file_version)
 
-    def _download_image(
-        self, node_id: str, image_url: Any
-    ) -> tuple[dict[str, Any] | None, str | None]:
-        if not image_url:
+    def _download_image(self, image_url: Any) -> tuple[bytes | None, str | None]:
+        if self._stopped is not None:
+            return None, self._stopped.reason
+        if not image_url or not isinstance(image_url, str):
             return None, "no rendered image returned for node"
         try:
-            response = self._image_request(
-                image_url, {"User-Agent": f"exact-spec/{__version__}"}
+            _validate_image_url(image_url, self._token)
+            response = self._send(
+                self.image_transport,
+                image_url,
+                {"User-Agent": f"exact-spec/{__version__}"},
             )
-        except CollectorError as error:
+        except _RunStopped as stopped:
+            return None, self._stop(stopped)
+        except ValueError as error:
             return None, str(error)
         if response.status >= 400:
             return None, f"HTTP {response.status}"
         problem = (
             _TOKEN_IN_BODY
-            if self._token.encode("utf-8") in response.body
+            if _holds_token(response.body, self._token)
             else _validate_image_payload(response.body)
         )
-        if problem is not None:
-            return None, problem
-        path = self._image_path(node_id)
-        path.write_bytes(response.body)
-        return self._image_entry(path, response.body), None
+        return (None, problem) if problem is not None else (response.body, None)
 
-    def _image_request(self, url: str, headers: dict[str, str]) -> HTTPResponse:
-        return self._send(self.image_transport, url, headers)
+    def _default_image_transport(
+        self, url: str, headers: dict[str, str], timeout: float
+    ) -> HTTPResponse:
+        return default_image_transport(url, headers, timeout, self._token)
 
-    def _load_previous_manifest(self, manifest_path: Path) -> dict[str, Any] | None:
-        if not manifest_path.exists():
-            return None
+    def _load_previous_manifest(self) -> dict[str, Any] | None:
         try:
-            manifest = read_json(manifest_path)
-        except (OSError, json.JSONDecodeError):
+            manifest = read_json(self.output_dir / _MANIFEST)
+        except (OSError, ValueError):  # missing, cut off, or not text
             return None
         return manifest if isinstance(manifest, dict) else None
 
     def _request(self, url: str, *, retry_timeouts: bool = True) -> HTTPResponse:
-        """Ask the Figma API. Raises `_LimitReached` when a 429 is final."""
+        """Ask the Figma API. Raises `_RunStopped` when a 429 is final."""
 
         response = self._send(
             self.transport, url, self._headers, retry_timeouts=retry_timeouts
@@ -1169,15 +1342,29 @@ class FigmaCollector:
         *,
         retry_timeouts: bool = True,
     ) -> HTTPResponse:
-        return _request_with_retry(
-            transport,
-            url,
-            headers,
-            max_attempts=self.options.max_attempts,
-            backoff_base_seconds=self.options.backoff_base_seconds,
-            backoff_factor=self.options.backoff_factor,
-            max_wait_seconds=self.options.max_wait_seconds,
-            sleep=self.options.sleep,
-            timeout=self.options.timeout_seconds,
-            retry_timeouts=retry_timeouts,
-        )
+        def may_wait(seconds: float) -> bool:
+            return self._waited + seconds <= MAX_TOTAL_WAIT_SECONDS
+
+        def sleep(seconds: float) -> None:
+            self._waited += seconds
+            self.options.sleep(seconds)
+
+        try:
+            return _request_with_retry(
+                transport,
+                url,
+                headers,
+                max_attempts=self.options.max_attempts,
+                backoff_base_seconds=self.options.backoff_base_seconds,
+                backoff_factor=self.options.backoff_factor,
+                max_wait_seconds=self.options.max_wait_seconds,
+                may_wait=may_wait,
+                sleep=sleep,
+                timeout=self.options.timeout_seconds,
+                retry_timeouts=retry_timeouts,
+            )
+        except CollectorError as error:
+            # A network error can quote the request it failed on.
+            if self._token not in str(error):
+                raise
+            raise type(error)(self._without_token(str(error))) from None

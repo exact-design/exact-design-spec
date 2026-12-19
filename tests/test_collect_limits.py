@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from exact_spec.cli import main
 from exact_spec.collector import (
+    MAX_TOTAL_WAIT_SECONDS,
     MAX_URL_LENGTH,
     RATE_LIMIT_DOCS_URL,
     CollectOptions,
@@ -463,6 +464,55 @@ class LimitReachedTest(CollectCase):
         self.assertEqual((self.slept, self.err), ([], ""))
 
 
+class TotalWaitTest(CollectCase):
+    """Waits that are each short enough must not add up to an endless run."""
+
+    def down(self, *kinds: str, response: HTTPResponse = status(503, Retry_After="60")):
+        return FakeFigma(lambda kind, ids: response if kind in kinds else None)
+
+    def assert_stopped(self) -> None:
+        self.assertEqual(self.err.count("5 minutes of waiting in total"), 1)
+        for text in ("HTTP 503 from", "(about 1 minute)", "is kept", "the same command again"):
+            self.assertIn(text, self.err)
+
+    def test_the_run_stops_before_it_waits_too_long(self) -> None:
+        ids = [f"{index}:1" for index in range(1000, 1700)]
+        figma = self.down("nodes")
+        manifest = self.collect(figma, ids, include_images=True)
+        self.assertEqual(sum(self.slept), MAX_TOTAL_WAIT_SECONDS)
+        self.assertEqual(figma.limited, ["nodes"] * 7)
+        self.assert_stopped()
+        self.assertEqual(len(manifest["failures"]), len(ids))
+        self.assertIn("waiting in total", manifest["failures"][-1]["reason"])
+
+    def test_waits_of_every_request_count(self) -> None:
+        figma = self.down("meta", "file")
+        with self.assertRaises(CollectorError) as raised:
+            self.collect(figma)
+        self.assertIn("waiting in total", str(raised.exception))
+        self.assertEqual(sum(self.slept), MAX_TOTAL_WAIT_SECONDS)
+
+    def test_a_slow_image_host_stops_the_run_and_keeps_the_rest(self) -> None:
+        ids = ["1:1", "1:2", "1:3", "1:4"]
+        figma = self.down("download")
+        manifest = self.collect(figma, ids, include_images=True)
+        self.assertEqual(sum(self.slept), MAX_TOTAL_WAIT_SECONDS)
+        self.assertEqual(len(figma.ids("download")), 7)
+        self.assert_stopped()
+        self.assertTrue(manifest["complete"])
+        self.assertEqual([item["id"] for item in manifest["imageFailures"]], ids)
+
+        again = FakeFigma()
+        self.assertTrue(self.collect(again, ids, include_images=True)["imagesComplete"])
+        self.assertEqual(again.limited, ["images"])
+
+    def test_each_run_has_its_own_total(self) -> None:
+        for _ in range(3):
+            self.slept.clear()
+            self.collect(self.down("nodes"))
+            self.assertEqual(sum(self.slept), 240)
+
+
 class VersionLookupTest(CollectCase):
     def test_the_metadata_endpoint_is_enough(self) -> None:
         figma = FakeFigma()
@@ -636,7 +686,7 @@ class BatchTest(CollectCase):
             urllib.error.URLError(socket.timeout("timed out")),
         )
         for index, bad in enumerate(
-            (status(400), status(413), status(414), status(500), status(504), *timeouts)
+            (status(400), status(413), status(414), *timeouts)
         ):
             with self.subTest(bad):
                 self.output = self.root / f"run-{index}"
@@ -660,6 +710,22 @@ class BatchTest(CollectCase):
         self.assertTrue(self.collect(figma, ["1:1", "1:2"])["complete"])
         self.assertEqual(figma.ids("nodes"), [["1:1", "1:2"], ["1:1"], ["1:2"]])
         self.assertEqual(self.slept, [])
+
+    def test_a_server_error_is_retried_but_not_split(self) -> None:
+        for response in (status(500), status(503, Retry_After="60"), status(504)):
+            for attempts in (1, 5):
+                with self.subTest(response=response, attempts=attempts):
+                    figma = FakeFigma(
+                        lambda kind, ids: response if kind == "nodes" else None
+                    )
+                    manifest = self.collect(
+                        figma, ["1:1", "1:2", "1:3", "1:4"], max_attempts=attempts
+                    )
+                    self.assertEqual(figma.limited, ["nodes"] * attempts)
+                    self.assertEqual(
+                        {item["reason"] for item in manifest["failures"]},
+                        {f"HTTP {response.status}"},
+                    )
 
     def test_a_refusal_is_not_split(self) -> None:
         for response in (status(403), status(404), status(503, Retry_After="3600")):
