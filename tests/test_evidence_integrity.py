@@ -23,8 +23,9 @@ from pathlib import Path
 from unittest import mock
 
 from exact_spec.collector import CollectorError, HTTPResponse
+from exact_spec.compiler import CompileOptions, DesignCompiler
 from exact_spec.util import read_json
-from figma_fixture import frame_node
+from figma_fixture import frame_node, text_node, write_rest_input
 from test_collect_limits import PNG, TOKEN, CollectCase, FakeFigma, status
 
 
@@ -378,6 +379,57 @@ class WrongNodeTest(EvidenceCase):
                 figma = FakeFigma()
                 self.assertTrue(self.collect(figma)["complete"])
                 self.assertEqual(figma.ids("nodes"), [["1:1"]])
+
+    def test_compile_refuses_evidence_of_another_node(self) -> None:
+        rest_input = write_rest_input(self.root, {"1:1": frame_node("9:9")})
+        with self.assertRaisesRegex(ValueError, "holds node '9:9', not 1:1"):
+            DesignCompiler(
+                CompileOptions("x", None, self.root / "bundle", rest_input=rest_input)
+            ).compile()
+
+
+class SameBytesTest(EvidenceCase):
+    """Compile uses the bytes it hashed, whatever happens to the file meanwhile."""
+
+    def compile_while(self, path: Path, swap) -> dict:
+        """Compile, running `swap` after the first time `path` was opened."""
+
+        opened = []
+        real = Path.open
+
+        def watched(target, *args, **kwargs):
+            if target == path:
+                opened.append(target)
+                if len(opened) == 2:
+                    with mock.patch.object(Path, "open", real):
+                        swap()
+            return real(target, *args, **kwargs)
+
+        bundle = self.root / "bundle"
+        with mock.patch.object(Path, "open", watched):
+            DesignCompiler(
+                CompileOptions("x", None, bundle, rest_input=self.output)
+            ).compile()
+        return read_json(bundle / "screens" / "1-1.json")
+
+    def test_a_node_collected_again_is_not_mixed_in(self) -> None:
+        def collect(name: str) -> dict:
+            document = frame_node("1:1", name=name, children=[text_node("1:2", name)])
+            return self.collect(nodes({"1:1": {"document": document}}), file_key=name)
+
+        recorded = collect("A")["perNode"]["1:1"]["sha256"]
+        screen = self.compile_while(
+            self.output / "rest/nodes/1-1.json", lambda: collect("B")
+        )
+        self.assertEqual(screen["canonicalEvidence"]["fileKey"], "A")
+        self.assertEqual(screen["canonicalEvidence"]["sha256"], recorded)
+        self.assertEqual((screen["name"], screen["copy"][0]["value"]), ("A", "A"))
+
+    def test_a_render_that_changes_is_not_used_as_the_reference(self) -> None:
+        self.collect(FakeFigma(), include_images=True)
+        image = self.output / "rest/images/1-1.png"
+        with self.assertRaisesRegex(ValueError, "changed while compiling"):
+            self.compile_while(image, lambda: image.write_bytes(PNG + b"other"))
 
 
 class TokenReflectionTest(EvidenceCase):

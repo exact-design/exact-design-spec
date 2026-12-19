@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import json
 import re
@@ -1088,8 +1089,14 @@ class DesignCompiler:
                 image_evidence["path"],
                 label="canonical image evidence",
             )
+            body = source_path.read_bytes()
+            if hashlib.sha256(body).hexdigest() != image_evidence["sha256"]:
+                raise ValueError(
+                    "Canonical image evidence changed while compiling: "
+                    f"{image_evidence['path']}"
+                )
             target = self._output(f"references/{safe_slug(screen['nodeId'])}.png")
-            shutil.copy2(source_path, target)
+            target.write_bytes(body)
             screen["referenceScreenshot"] = str(target.relative_to(self.output_dir))
             screen["referenceScreenshotProvenance"] = "figma-rest-render"
 
@@ -1262,17 +1269,25 @@ class CanonicalMapper:
                 raise ValueError(
                     f"Canonical node evidence is missing: {entry['path']}"
                 )
-            if path.stat().st_size > MAX_RAW_RESPONSE_BYTES:
+            # Read once: a file collected again in between must not be compiled
+            # under the hash of the one it replaced.
+            with path.open("rb") as file:
+                body = file.read(MAX_RAW_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RAW_RESPONSE_BYTES:
                 raise ValueError(
                     f"Canonical node evidence exceeds size limit: {entry['path']}"
                 )
-            digest = sha256_file(path)
+            digest = hashlib.sha256(body).hexdigest()
             if entry.get("sha256") and entry["sha256"] != digest:
                 raise ValueError(
                     "Canonical node evidence changed since collection: "
                     f"{entry['path']}"
                 )
-            payload = read_json(path)
+            payload = json.loads(body.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError(
+                    f"Canonical node evidence is not a JSON object: {entry['path']}"
+                )
             pinned = self.collection.get("fileVersion")
             reported = payload.get("version")
             if reported not in (None, "") and str(reported) != str(pinned):
@@ -1290,6 +1305,11 @@ class CanonicalMapper:
                 raise ValueError(
                     f"Canonical node evidence has no document for {node_id}"
                 )
+            if document.get("id") != node_id:
+                raise ValueError(
+                    f"Canonical node evidence {entry['path']} holds node "
+                    f"{document.get('id')!r}, not {node_id}"
+                )
             screens.append(
                 self._map_screen(
                     node_id,
@@ -1297,7 +1317,7 @@ class CanonicalMapper:
                     {
                         "path": entry["path"],
                         "sha256": digest,
-                        "bytes": path.stat().st_size,
+                        "bytes": len(body),
                         "fileKey": self.collection.get("fileKey"),
                         "fileName": self.collection.get("fileName"),
                         "fileVersion": self.collection.get("fileVersion"),
@@ -1332,7 +1352,8 @@ class CanonicalMapper:
             }
         if not path.exists():
             return {"path": image_entry["path"], "valid": False, "reason": "file missing"}
-        digest = sha256_file(path)
+        body = path.read_bytes()
+        digest = hashlib.sha256(body).hexdigest()
         if image_entry.get("sha256") and image_entry["sha256"] != digest:
             return {
                 "path": image_entry["path"],
@@ -1340,7 +1361,7 @@ class CanonicalMapper:
                 "reason": "sha256 mismatch",
             }
         try:
-            read_png_size(path)
+            check_png_header(body)
         except ValueError:
             return {
                 "path": image_entry["path"],
