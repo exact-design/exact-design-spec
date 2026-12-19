@@ -417,6 +417,14 @@ class TextTest(LineTestCase):
                 self.lines(node)[-1],
                 f'  "aa" (characters {where} of the string) → weight 700',
             )
+        # Counted as a reader counts, not in the UTF-16 units of Figma.
+        node = label(
+            "1:2", "😀a😀a", characterStyleOverrides=[0, 0, 0, 1, 1, 0],
+            styleOverrideTable={"1": {"fontWeight": 700}},
+        )
+        self.assertEqual(
+            self.lines(node)[-1], '  "😀" (character 3 of the string) → weight 700'
+        )
 
     def test_a_line_height_follows_the_size_of_its_range(self) -> None:
         for unit, extra, expected in (
@@ -435,6 +443,10 @@ class TextTest(LineTestCase):
                     lineHeightPercentFontSize=150,
                 )
                 self.assertEqual(self.lines(node)[-1], f'  "B" → {expected}')
+                # Over the whole text the size is the text's own, and so is this.
+                node["characterStyleOverrides"] = [1, 1]
+                size = expected.rpartition("size ")[2]
+                self.assertIn(f" {size}; tracking", self.line(node))
 
     def test_lists_and_truncation(self) -> None:
         node = label("1:2", "One\nTwo", lineTypes=["UNORDERED", "UNORDERED"], lineIndentations=[1, 1])
@@ -532,6 +544,16 @@ class GraphicTest(LineTestCase):
             self.line(mark("1:2", BLUE, fills=[])),
             "graphic 12×12 at (20, 30): #0000FF; export `1:2`",
         )
+        # The same two colors, on each other's areas.
+        table = {"1": {"fills": [RED]}, "2": {"fills": [BLUE]}}
+        spec = self.spec(*(
+            vector(
+                f"I2:{number};9:10", fillOverrideTable=table,
+                fillGeometry=[{"path": "M0 0L12 6Z", "overrideID": area} for area in areas],
+            )
+            for number, areas in enumerate(([1, 2], [2, 1]))
+        ))
+        self.assertIn("Graphics to export from Figma (2): `I2:0;9:10`, `I2:1;9:10`.", spec)
         # Same layer of the same component, but two pictures.
         spec = self.spec(mark("I2:0;9:10", RED), mark("I2:1;9:10", BLUE))
         self.assertIn("export `I2:0;9:10`", spec)
@@ -543,6 +565,16 @@ class GraphicTest(LineTestCase):
             for number in range(12)
         ]
         self.assertNotIn("export `1:1`", self.spec(*strokes))
+        cutter = shape("2:99", "ELLIPSE", isMask=True, absoluteBoundingBox=box(0, 0, 90, 90))
+        self.assertNotIn("export `1:1`", self.spec(cutter, strokes[0]))
+        section = {
+            "id": "5:1", "name": "Flow", "type": "SECTION", "fills": [],
+            "absoluteBoundingBox": box(0, 0, 400, 400), "children": [{
+                "id": "5:2", "name": "Home", "type": "FRAME", "fills": [],
+                "absoluteBoundingBox": box(0, 0, 300, 300), "children": strokes,
+            }],
+        }
+        self.assertNotIn("export `5:2`", self.spec(section))
 
         def art(*extra: dict[str, Any]) -> dict[str, Any]:
             return {
@@ -556,6 +588,8 @@ class GraphicTest(LineTestCase):
         spec = self.spec(art(beside))
         self.assertNotIn("export `3:1`", spec)
         self.assertIn("100×40 at (0, 200): background #FF0000; radius 8", spec)
+        self.assertIn("export `3:1`", self.spec(art(cutter)))
+        self.assertNotIn("export `3:1`", self.spec(art(cutter, beside)))
 
     def test_text_used_as_a_mask_stays_text(self) -> None:
         spec = self.spec(

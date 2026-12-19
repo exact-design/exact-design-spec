@@ -22,11 +22,16 @@ from email.message import Message
 from pathlib import Path
 from unittest import mock
 
-from exact_spec.collector import CollectorError, HTTPResponse
+from exact_spec.collector import (
+    CollectorError,
+    HTTPResponse,
+    default_transport,
+    normalize_node_id,
+)
 from exact_spec.compiler import CanonicalMapper, CompileOptions, DesignCompiler
 from exact_spec.util import read_json
 from figma_fixture import frame_node, text_node, write_rest_input
-from test_collect_limits import PNG, TOKEN, CollectCase, FakeFigma, status
+from test_collect_limits import LIMITED, PNG, TOKEN, CollectCase, FakeFigma, status
 
 
 IDS = ("1:1", "1:2")
@@ -106,13 +111,16 @@ class LinkTest(EvidenceCase):
         mine = self.output / "rest/nodes/1-1.json"
         mine.parent.mkdir(parents=True)
         mine.write_text("mine", encoding="utf-8")
+        (mine.parent / "1-1.json.1.kept").write_text("older", encoding="utf-8")
         self.assertTrue(self.collect(FakeFigma())["complete"])
-        kept = [path for path in mine.parent.iterdir() if path.name.endswith(".kept")]
-        self.assertEqual([path.read_text(encoding="utf-8") for path in kept], ["mine"])
-        self.assertIn(f"it is now {kept[0].name}", self.err)
+        kept = sorted(mine.parent.glob("*.kept"))
+        self.assertEqual(
+            [path.read_text(encoding="utf-8") for path in kept], ["older", "mine"]
+        )
+        self.assertIn(f"it is now {kept[1].name}", self.err)
         # What the tool wrote itself is replaced without leaving copies behind.
         self.collect(FakeFigma(version="8"))
-        self.assertEqual(len(list(mine.parent.iterdir())), 2)
+        self.assertEqual(len(list(mine.parent.iterdir())), 3)
 
     def test_cleanup_leaves_a_file_that_was_edited(self) -> None:
         edited = self.output / "rest/nodes/2-2.json"
@@ -168,12 +176,33 @@ class OtherFramesTest(EvidenceCase):
         screens = CanonicalMapper(self.output).map_screens()
         self.assertEqual(len(screens), 1)
 
+    def test_a_refused_version_drops_nothing(self) -> None:
+        """Also when the last run at the old version got none of what it asked for."""
+
+        self.limited(["1:1"])
+        limited = lambda kind, ids: LIMITED if kind == "nodes" else None  # noqa: E731
+        self.collect(FakeFigma(limited), ["2:2"])
+        before = self.evidence()
+        self.assertIn("rest/images/1-1.png", before)
+        with self.assertRaises(CollectorError):
+            self.collect(FakeFigma(limited, version="8"), ["2:2"])
+        self.assertEqual(self.evidence(), before)
+
     def test_a_new_version_drops_them(self) -> None:
         self.limited(["1:1", "2:2"])
         self.limited(["2:2"])
         self.assertEqual(self.limited(["2:2"], version="8"), ["nodes", "images"])
         self.assertFalse((self.output / "rest/nodes/1-1.json").exists())
         self.assertEqual(self.limited(["1:1"], version="8"), ["nodes", "images"])
+
+
+class NodeIdTest(unittest.TestCase):
+    def test_ids_are_read_as_an_address_spells_them(self) -> None:
+        for given, expected in (
+            ("12-40", "12:40"), ("12:40", "12:40"), ("I1-2;3-4", "I1:2;3:4"),
+            ("I1:2;3:4", "I1:2;3:4"),
+        ):
+            self.assertEqual(normalize_node_id(given), expected)
 
 
 class OneRunTest(EvidenceCase):
@@ -195,6 +224,15 @@ class OneRunTest(EvidenceCase):
             manifest = self.collect(FakeFigma())
         self.assertFalse(manifest["complete"])
         self.assertIn("larger than", manifest["failures"][0]["reason"])
+        # Nor one an older release of this tool did keep.
+        self.assertTrue(self.collect(FakeFigma())["complete"])
+        with mock.patch("exact_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
+            self.assertFalse(self.collect(FakeFigma())["complete"])
+
+    def test_a_directory_that_cannot_be_locked_is_said(self) -> None:
+        with mock.patch("exact_spec.collector.fcntl.flock", side_effect=OSError(77, "No locks")):
+            self.assertTrue(self.collect(FakeFigma())["complete"])
+        self.assertIn("cannot be locked (No locks)", self.err)
 
     def test_evidence_without_a_hash_is_not_compiled(self) -> None:
         manifest = self.collect(FakeFigma())
@@ -607,12 +645,32 @@ class TokenReflectionTest(EvidenceCase):
                     )
                     self.assertNotIn("rest/nodes/1-1.json", self.evidence())
 
-    def test_an_escaped_backslash_is_not_an_escape(self) -> None:
-        body = self.bodies()[0].replace(b"\\u", b"\\\\u")
-        figma = FakeFigma(
-            lambda kind, ids: HTTPResponse(200, {}, body) if kind == "nodes" else None
+    def test_a_token_escaped_another_way_or_twice_is_found(self) -> None:
+        body = json.dumps({"nodes": {"1:1": {"document": frame_node("1:1", name="NAME")}}})
+        for spelled in (
+            ESCAPED_TOKEN.replace("\\u", "\\\\u"), TOKEN.replace("_", "%5F"),
+            TOKEN.replace("_", "%255f"), TOKEN.replace("_", "&#95;"),
+            TOKEN.replace("_", "&#x5f;"), TOKEN.replace("_", "&lowbar;"),
+        ):
+            with self.subTest(spelled):
+                figma = FakeFigma(
+                    lambda kind, ids: HTTPResponse(200, {}, body.replace("NAME", spelled).encode())
+                    if kind == "nodes" else None
+                )
+                self.assertIn(
+                    "contains the Figma token", self.collect(figma)["failures"][0]["reason"]
+                )
+                self.assertNotIn("rest/nodes/1-1.json", self.evidence())
+
+    def test_a_redirect_to_another_version_is_not_followed(self) -> None:
+        asked, connection = self.redirecting(
+            "https://api.figma.com/v1/files/FILE/nodes?ids=1:1&version=8"
         )
-        self.assertTrue(self.collect(figma)["complete"])
+        with connection, self.assertRaisesRegex(CollectorError, "another file version"):
+            default_transport(
+                "https://api.figma.com/v1/files/FILE/nodes?ids=1:1&version=7", {}, 1
+            )
+        self.assertEqual(len(asked), 1)
 
     def test_cached_evidence_with_an_escaped_token_is_replaced(self) -> None:
         self.collect(FakeFigma())

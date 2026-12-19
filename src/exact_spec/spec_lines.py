@@ -451,17 +451,14 @@ class ScreenWriter:
         ]
         if any(item.type == "TEXT" for mask in masks for item in mask.walk()):
             return False
-        if masks:
-            # A clipped drawing is one picture whatever its size.
-            return any(self._is_graphic(item) for item in parts)
         drawn = [item for item in parts if self._own_paint(item) or _drawn_effects(item)]
         shapes = [item for item in drawn if self._is_graphic(item)]
         if not shapes:
             return False
-        if len(drawn) >= ILLUSTRATION_PARTS and len(shapes) * 2 > len(drawn):
-            # A box beside the drawing is something of its own, and a whole
-            # screen is never one picture.
-            return node.parent is not None and all(
+        if masks or (len(drawn) >= ILLUSTRATION_PARTS and len(shapes) * 2 > len(drawn)):
+            # One picture whatever its size. But a box beside the drawing is
+            # something of its own, and a whole screen is never one picture.
+            return not _is_screen(node) and all(
                 _touches(item, shapes) for item in drawn if not self._is_graphic(item)
             )
         if any(not self._is_graphic(item) and not _is_straight_line(item) for item in drawn):
@@ -950,9 +947,14 @@ class ScreenWriter:
             raw = number(node.source.get("rotation")) or 0.0
             if abs(raw) > 2 * math.pi + 1e-6:
                 self._warn(line, f"rotation {fine(raw)}, in a unit Figma does not name")
-            elif node.turned and line.kind != _GRAPHIC and node.size and None not in node.rect:
+            elif node.turned and line.kind != _GRAPHIC and None not in node.rect:
                 own, outer = node.size, node.rect[2:]
-                if max(abs(own[0] - outer[0]), abs(own[1] - outer[1])) > 0.01:
+                if own is None:
+                    self.words.add("rotation")
+                    line.phrases.append(
+                        "a box turned with its parent, whose own size is unknown"
+                    )
+                elif max(abs(own[0] - outer[0]), abs(own[1] - outer[1])) > 0.01:
                     self.words.add("rotation")
                     line.phrases.append(
                         f"a {fmt(own[0])}×{fmt(own[1])} box turned with its parent"
@@ -1029,10 +1031,6 @@ class ScreenWriter:
             }
             if not changed or not isinstance(characters, str):
                 continue
-            if "fontSize" in changed and "lineHeight" not in values:
-                follows = _line_height_at(style, changed)
-                if follows:
-                    changed["lineHeight"] = (follows, None)
             if "textDecoration" in changed and _plain_value(changed["textDecoration"]) is None:
                 was = str(_plain_value(base["textDecoration"])).partition(" (")[0]
                 changed["textDecoration"] = (f"no {was}", changed["textDecoration"][1])
@@ -1045,8 +1043,9 @@ class ScreenWriter:
         for text, end, phrase in shown:
             where = ""
             if isinstance(characters, str) and characters.find(text, characters.find(text) + 1) >= 0:
-                length = len(text.encode("utf-16-le", "surrogatepass")) // 2
-                where = f" (characters {end - length + 1}–{end} of the string)"
+                last = len(_units(characters, 0, end))
+                which = f"characters {last - len(text) + 1}–{last}"
+                where = f" ({which if len(text) > 1 else f'character {last}'} of the string)"
             line.notes.append(f"{quote(text)}{where} → {phrase}")
 
     def _text_values(
@@ -1150,16 +1149,22 @@ class ScreenWriter:
             if style_id not in cache:
                 entry = table.get(str(style_id))
                 if isinstance(entry, dict):
-                    cache[style_id] = self._text_values(
+                    values = self._text_values(
                         node, line, bound, entry, f"styleOverrideTable.{style_id}.", base
                     )
+                    if "fontSize" in values and "lineHeight" not in values:
+                        follows = _line_height_at(source.get("style") or {}, values, base)
+                        if follows:
+                            values["lineHeight"] = (follows, None)
+                    cache[style_id] = values
                     for key in sorted(set(entry) - _RANGE_KEYS):
                         line.notes.append(self._unknown_line(f"text range {key}", entry[key]))
                 else:
                     cache[style_id] = {}
                     self._warn(
                         line,
-                        f"text style {style_id} of characters {start + 1}–{end} is not defined",
+                        f"text style {style_id} of {quote(_units(characters, start, end))} "
+                        "is not defined",
                     )
             runs.append(((start, end), cache[style_id]))
             start = end
@@ -1525,20 +1530,23 @@ def _text_phrases(values: dict[str, Any], whole: dict[str, Any] | None = None) -
     return phrases
 
 
-def _line_height_at(style: dict[str, Any], changed: dict[str, Any]) -> str | None:
+def _line_height_at(
+    style: dict[str, Any], values: dict[str, Any], base: dict[str, Any]
+) -> str | None:
     """The line height a range gets when only its size is its own.
 
     Figma stores an inherited line height once, in px for the size of the whole
     text. One in px stays; one relative to the size has to be worked out again.
     """
 
-    size, unit = float(changed["fontSize"][0]), style.get("lineHeightUnit")
+    size, unit = float(values["fontSize"][0]), style.get("lineHeightUnit")
     if unit == "FONT_SIZE_%":
         share = number(style.get("lineHeightPercentFontSize"))
         return fmt(share * size / 100) if share is not None else None
     if unit == "INTRINSIC_%":
         height, whole = number(style.get("lineHeightPx")), number(style.get("fontSize"))
-        if height is None or not whole or "fontFamily" in changed:
+        family = values.get("fontFamily", base.get("fontFamily"))
+        if height is None or not whole or not _same_value(family, base.get("fontFamily")):
             return "normal"
         return f"normal ({fmt(height * size / whole)})"
     return None
@@ -1701,6 +1709,13 @@ def _painted(node: Node) -> list[Node]:
     return found
 
 
+def _is_screen(node: Node) -> bool:
+    """Whether a layer is a frame of the canvas, and not just an icon on it."""
+
+    on_canvas = node.parent is None or node.parent.type in ("SECTION", "CANVAS")
+    return on_canvas and max(node.rect[2] or 0, node.rect[3] or 0) > ICON_SIDE
+
+
 def _touches(node: Node, drawing: list[Node]) -> bool:
     """Whether a layer overlaps the area the parts of a drawing cover."""
 
@@ -1724,8 +1739,8 @@ def _leaves(node: Node) -> list[Node]:
 
 
 _DRAWING_KEYS = (
-    "arcData", "blendMode", "booleanOperation", "cornerRadius", "effects", "fillOverrideTable",
-    "fills", "individualStrokeWeights", "opacity", "rectangleCornerRadii", "rotation",
+    "arcData", "blendMode", "booleanOperation", "cornerRadius", "effects", "fillAreas",
+    "fillOverrideTable", "fills", "individualStrokeWeights", "opacity", "rectangleCornerRadii", "rotation",
     "strokeAlign", "strokeCap", "strokeDashes", "strokeJoin", "strokeWeight", "strokes",
 )
 

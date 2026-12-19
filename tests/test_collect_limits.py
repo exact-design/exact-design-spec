@@ -204,8 +204,7 @@ class CollectCase(unittest.TestCase):
         return {
             str(path.relative_to(self.output)): path.read_bytes()
             for path in sorted(self.output.rglob("*"))
-            # The lock is an empty file that says nothing about the evidence.
-            if path.is_file() and path.name != ".collect.lock"
+            if path.is_file()
         }
 
 

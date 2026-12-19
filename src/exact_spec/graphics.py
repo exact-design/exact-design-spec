@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
+import os
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 from .collector import (
     MAX_IMAGE_BYTES,
@@ -24,6 +25,8 @@ from .collector import (
     _images_url,
     _only_run_in,
     _resolve_expected_node_ids,
+    _set_aside,
+    _staged_path,
     _write_new,
 )
 from .util import read_json, safe_slug
@@ -32,26 +35,39 @@ from .util import read_json, safe_slug
 # What was downloaded, so that the next run asks only for the rest. Its name says
 # whose it is, because the directory may be the project's own.
 GRAPHICS_MANIFEST = ".exact-spec-graphics.json"
-_SVG_START = re.compile(rb"\A(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*<svg[\s>]", re.S)
 
 
 def _svg_problem(body: bytes) -> str | None:
     if len(body) > MAX_IMAGE_BYTES:
         return "the SVG exceeds the configured byte limit"
-    return None if _SVG_START.match(body) else "the answer is not an SVG"
+    if b"<!ENTITY" in body:
+        return "the SVG defines entities, which Figma does not do"
+    try:
+        root = ElementTree.fromstring(body)
+    except (ElementTree.ParseError, LookupError, ValueError) as error:
+        return f"the answer is not a whole SVG: {error}"
+    return None if root.tag.rpartition("}")[2] == "svg" else "the answer is not an SVG"
 
 
 class GraphicsCollector(FigmaCollector):
-    """Render nodes of an evidence directory's file, at its pinned version."""
+    """Render nodes of the file a bundle was compiled from, at the same version.
+
+    The bundle and not the evidence says which version: evidence may have been
+    collected again since, and the spec in hand would name other drawings.
+    """
 
     def __init__(
-        self, evidence: Path, options: CollectOptions, *, format: str = "svg", scale: float = 2
+        self, bundle: Path, options: CollectOptions, *, format: str = "svg", scale: float = 2
     ):
-        self.evidence = evidence.resolve()
-        manifest = read_json(self.evidence / "rest" / "collection-manifest.json")
-        file_key, version = manifest.get("fileKey"), manifest.get("fileVersion")
+        accounting = bundle / "property-accounting.json"
+        source = read_json(accounting).get("restCollection") if accounting.is_file() else None
+        source = source if isinstance(source, dict) else {}
+        file_key, version = source.get("fileKey"), source.get("fileVersion")
         if not file_key or not version:
-            raise CollectorError(f"{evidence} does not say which file and version it holds")
+            raise CollectorError(
+                f"{bundle} is not a bundle compiled from REST evidence, so the file and "
+                "version to ask for are unknown"
+            )
         super().__init__(replace(options, file_key=str(file_key)))
         self.version = str(version)
         self.format = format
@@ -65,10 +81,12 @@ class GraphicsCollector(FigmaCollector):
         if not wanted:
             raise CollectorError("No node ids provided (use --node-ids)")
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        # One run at a time per file, also while `collect` is at work on it.
-        with _only_run_in(self.evidence / "rest"):
+        with _only_run_in(self.output_dir):
             files = self._recorded_graphics()
-            self._own_files = {str(entry.get("sha256")) for entry in files.values()}
+            self._own_files = {
+                (self.output_dir / name, str(entry.get("sha256")))
+                for name, entry in files.items()
+            }
             failures: dict[str, str] = {}
             missing = [item for item in wanted if not self._is_current(item, files)]
             for batch in _batches(missing, self._graphics_url):
@@ -82,10 +100,12 @@ class GraphicsCollector(FigmaCollector):
                     if body is None:
                         failures[node_id] = str(reason)
                         continue
-                    self._write(self._name(node_id), body)
-                    files[self._name(node_id)] = {
-                        **self._source(node_id), "sha256": hashlib.sha256(body).hexdigest(),
-                    }
+                    path = self.output_dir / self._name(node_id)
+                    digest = hashlib.sha256(body).hexdigest()
+                    waiting = _staged_path(path, digest)
+                    _write_new(waiting, body)
+                    self._take_name(waiting, path)
+                    files[path.name] = {**self._source(node_id), "sha256": digest}
                     self._record(files)
         return self._without_token(
             {
@@ -128,25 +148,21 @@ class GraphicsCollector(FigmaCollector):
         )
 
     def _recorded_graphics(self) -> dict[str, dict[str, Any]]:
-        try:
-            files = read_json(self.output_dir / GRAPHICS_MANIFEST)["files"]
-        except (OSError, ValueError, KeyError, TypeError):
+        path = self.output_dir / GRAPHICS_MANIFEST
+        if not os.path.lexists(path):
             return {}
-        return {
-            str(name): entry
-            for name, entry in (files.items() if isinstance(files, dict) else ())
-            if isinstance(entry, dict)
-        }
+        try:
+            files = read_json(path)["files"]
+            if all(isinstance(entry, dict) for entry in files.values()):
+                return files
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        _set_aside(path)
+        return {}
 
     def _record(self, files: dict[str, dict[str, Any]]) -> None:
         text = json.dumps({"files": files}, ensure_ascii=False, indent=2) + "\n"
         path = self.output_dir / GRAPHICS_MANIFEST
-        waiting = path.with_name(f"{path.name}.new")
+        waiting = path.with_name(f"{path.name}.{os.getpid()}.new")
         _write_new(waiting, text.encode("utf-8"))
         waiting.replace(path)
-
-    def _write(self, name: str, body: bytes) -> None:
-        path = self.output_dir / name
-        waiting = path.with_name(f".{name}.new")
-        _write_new(waiting, body)
-        self._take_name(waiting, path)

@@ -137,7 +137,7 @@ exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-p
 spec 이 가리키는 아이콘과 일러스트를 spec 과 같은 버전의 SVG 로 받으려면 다음 명령을 씁니다. 그 버전으로 이미 받은 파일은 다시 요청하지 않습니다. 사진이면 `--format png` 를 붙입니다.
 
 ```bash
-exact-spec collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+exact-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
 메시지 카탈로그와 대조할 문구만 JSON 이나 CSV 로 뽑으려면:
@@ -188,7 +188,7 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | 명령 | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, Figma 요청 한도에 닿음, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부, 또는 아무것도 쓰기 전에 한도에 닿아 멈춤(이전 증거는 그대로) |
-| `collect-graphics` | 요청한 파일이 모두 있음 | 받지 못한 그래픽이 있거나 Figma 요청 한도에 닿음. 받은 것은 남음 | 입력 오류, 쓸 수 있는 토큰 없음, 그 디렉터리에 증거가 없음 |
+| `collect-graphics` | 요청한 파일이 모두 있음 | 받지 못한 그래픽이 있거나 Figma 요청 한도에 닿음. 받은 것은 남음 | 입력 오류, 쓸 수 있는 토큰 없음, REST 증거로 컴파일한 번들이 아님 |
 | `compile` | 컴파일됨. 빠진 화면은 stderr, 출력의 `accountingViolations` 는 이 버전이 모르는 속성의 수 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
 | `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
 | `export-copy` | 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
@@ -208,7 +208,7 @@ exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-
 
 **Before you start** 에는 레이어 줄에 없는 것이 모여 있습니다.
 
-- **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없습니다. `collect-graphics` 가 요청 한 번으로 전부 SVG 로 받습니다. Figma 에서 직접 내보내도 됩니다(레이어를 고르고 오른쪽 패널의 *Export*).
+- **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없습니다. `collect-graphics` 가 요청 한 번(수백 개면 몇 번)으로 전부 SVG 로 받습니다. Figma 에서 직접 내보내도 됩니다(레이어를 고르고 오른쪽 패널의 *Export*).
 - **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다.
 - **⚠ Properties unknown to this version.** Figma 가 이 버전이 전혀 모르는 속성을 돌려줬습니다. 레이어에 원본 JSON 을 200자까지 적습니다. 그림을 바꿀 수도, 아닐 수도 있습니다.
 - **⚠ Layers with a value this version cannot express.** 마스크나 채움 하나에만 걸린 blend mode 같은 값입니다. 레이어에 `⚠ not expressed:` 와 Figma 의 값을 적습니다. 하나하나 어떻게 할지 정하세요. 정하기 전에는 spec 이 완결된 것이 아닙니다.

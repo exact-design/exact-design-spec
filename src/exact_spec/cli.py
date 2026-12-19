@@ -44,6 +44,13 @@ def _wait_seconds(value: str) -> float:
     return seconds
 
 
+def _image_scale(value: str) -> float:
+    scale = float(value)
+    if not 0.01 <= scale <= 4:
+        raise argparse.ArgumentTypeError("must be a number from 0.01 to 4")
+    return scale
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="exact-spec",
@@ -130,14 +137,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Download the graphics a spec names, at the version it was made from.",
     )
     graphics_parser.add_argument(
-        "--evidence", type=Path, required=True,
-        help="The directory `collect` wrote; it says which file and version to ask for.",
+        "--bundle", type=Path, required=True,
+        help="The directory `compile` wrote; it says which file and version to ask for.",
     )
     graphics_parser.add_argument("--node-ids", required=True)
     graphics_parser.add_argument("--output", type=Path, required=True)
     graphics_parser.add_argument("--format", choices=("svg", "png"), default="svg")
     graphics_parser.add_argument(
-        "--scale", type=float, default=2, help="Size of a PNG, 0.01 to 4 (default: 2)."
+        "--scale", type=_image_scale, default=2, help="Size of a PNG, 0.01 to 4 (default: 2)."
     )
     graphics_parser.add_argument("--token-file", type=Path)
     graphics_parser.add_argument(
@@ -432,7 +439,7 @@ def _run(argv: list[str] | None = None) -> int:
 
     if args.command == "collect-graphics":
         result = GraphicsCollector(
-            args.evidence,
+            args.bundle,
             CollectOptions(
                 file_key="",
                 output_dir=args.output,

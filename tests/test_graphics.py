@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from exact_spec.cli import main
 from exact_spec.collector import CollectOptions, CollectorError, HTTPResponse
-from exact_spec.graphics import GraphicsCollector
+from exact_spec.graphics import GRAPHICS_MANIFEST, GraphicsCollector
 from test_collect_limits import LIMITED, PNG, TOKEN, CollectCase, FakeFigma, status
 
 
@@ -31,15 +31,26 @@ def drawing(answer=None, body: bytes = SVG) -> FakeFigma:
 class GraphicsTest(CollectCase):
     def setUp(self) -> None:
         super().setUp()
-        self.collect(FakeFigma())
         self.target = self.root / "graphics"
+        self.bundle = self.root / "bundle"
+        self.compile("7")
+
+    def compile(self, version: str) -> None:
+        """Collect and compile the one test screen at a version of the file."""
+
+        self.collect(FakeFigma(version=version))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, main([
+                "compile", "--rest-input", str(self.output), "--output", str(self.bundle),
+                "--feature-id", "test",
+            ]))
 
     def graphics(self, figma: FakeFigma, *ids: str, **options):
         errors = io.StringIO()
         try:
             with contextlib.redirect_stderr(errors):
                 return GraphicsCollector(
-                    self.output,
+                    self.bundle,
                     CollectOptions(
                         file_key="", output_dir=self.target, node_ids=list(ids),
                         transport=figma, image_transport=figma,
@@ -76,7 +87,7 @@ class GraphicsTest(CollectCase):
         self.graphics(figma, "5:01", format="png")
         self.assertIn("scale=2", figma.urls[0])
         self.assertEqual(len(list(self.target.glob("5-01.*"))), 2)
-        self.collect(FakeFigma(version="8"))
+        self.compile("8")
         figma = drawing()
         self.graphics(figma, "5:01")
         self.assertEqual(figma.ids("images"), [["5:01"]])
@@ -93,7 +104,12 @@ class GraphicsTest(CollectCase):
         self.assertEqual(seen, [("api.figma.com", True), ("img.example.com", False)])
 
     def test_what_is_not_a_drawing_is_a_failure(self) -> None:
-        for body in (b"<html><svg></svg></html>", b"", PNG, f"<svg>{TOKEN}</svg>".encode()):
+        hidden = "".join(f"&#{ord(character)};" for character in TOKEN)
+        for body in (
+            b"<html><svg></svg></html>", b"", PNG, b"<svg>", b"<svg><g></svg>",
+            b'<!DOCTYPE svg [<!ENTITY a "b">]><svg>&a;</svg>',
+            f"<svg>{TOKEN}</svg>".encode(), f"<svg>{hidden}</svg>".encode(),
+        ):
             with self.subTest(body=body[:12]):
                 result = self.graphics(drawing(body=body), "5:01")
                 self.assertEqual((result["files"], len(result["failures"])), ({}, 1))
@@ -118,10 +134,60 @@ class GraphicsTest(CollectCase):
         kept = list(self.target.glob("5-01.svg.*.kept"))
         self.assertEqual([path.read_text(encoding="utf-8") for path in kept], ["mine"])
 
-    def test_a_directory_without_evidence_is_refused(self) -> None:
-        self.output = self.root
-        with self.assertRaises((CollectorError, OSError)):
+    def test_no_file_of_the_project_is_written_over(self) -> None:
+        self.target.mkdir()
+        mine = {
+            "5-01.svg": "drawn by hand", "5-01.svg.1.kept": "older", ".5-01.svg.new": "waiting",
+            GRAPHICS_MANIFEST: '{"mine": true}', f"{GRAPHICS_MANIFEST}.new": "waiting too",
+        }
+        for name, text in mine.items():
+            (self.target / name).write_text(text, encoding="utf-8")
+        self.graphics(drawing(), "5:01")
+        left = {path.read_text(encoding="utf-8") for path in self.target.iterdir()}
+        self.assertEqual(set(mine.values()) - left, set())
+        # A copy of a downloaded file under another name is the user's too.
+        (self.target / "5-02.svg").write_bytes(SVG)
+        self.graphics(drawing(body=b"<svg/>"), "5:02")
+        self.assertIn(SVG, [path.read_bytes() for path in self.target.glob("5-02.svg.*")])
+
+    def test_a_bundle_names_the_version(self) -> None:
+        """Evidence collected again since does not move the drawings of a spec."""
+
+        self.collect(FakeFigma(version="8"))
+        figma = drawing()
+        self.assertEqual(self.graphics(figma, "5:01")["fileVersion"], "7")
+        self.assertIn("version=7", figma.urls[0])
+        self.bundle = self.output
+        with self.assertRaisesRegex(CollectorError, "not a bundle"):
             self.graphics(drawing(), "5:01")
+
+    def test_one_run_at_a_time(self) -> None:
+        def answer(kind, ids):
+            if kind == "images":
+                with self.assertRaisesRegex(CollectorError, "Another run"):
+                    self.graphics(drawing(), "5:02")
+
+        self.graphics(drawing(answer), "5:01")
+        self.assertFalse((self.target / "5-02.svg").exists())
+
+    def test_an_error_text_does_not_repeat_the_token(self) -> None:
+        spelled = TOKEN.replace("_", "%255F")
+        body = json.dumps({"err": f"https://figma.com/?t={spelled}"}).encode()
+        result = self.graphics(
+            drawing(lambda kind, ids: HTTPResponse(200, {}, body) if kind == "images" else None),
+            "5:01",
+        )
+        self.assertNotIn(spelled, json.dumps(result))
+        self.assertEqual(len(result["failures"]), 1)
+
+    def test_a_scale_figma_does_not_take_is_refused(self) -> None:
+        for scale in ("0", "nan", "4.1", "big"):
+            with self.subTest(scale=scale), self.assertRaises(SystemExit), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                main([
+                    "collect-graphics", "--bundle", "b", "--node-ids", "1:1", "--output", "o",
+                    "--scale", scale,
+                ])
 
     def test_the_command(self) -> None:
         for figma, code in (
@@ -136,7 +202,7 @@ class GraphicsTest(CollectCase):
             with mock.patch("exact_spec.cli.CollectOptions", options), \
                     contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
                 returned = main([
-                    "collect-graphics", "--evidence", str(self.output), "--node-ids", f"5:0{code}",
+                    "collect-graphics", "--bundle", str(self.bundle), "--node-ids", f"5:0{code}",
                     "--output", str(self.target), "--token-file", str(self.token_file),
                 ])
             self.assertEqual(returned, code, output.getvalue())

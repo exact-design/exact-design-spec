@@ -137,7 +137,7 @@ exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-p
 Download the icons and illustrations the spec names, as SVG and at the version it was made from. Files already there at that version are not asked for again. For a photo, add `--format png`:
 
 ```bash
-exact-spec collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+exact-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
 Export only the copy, as JSON or CSV, to compare with a message catalog:
@@ -188,7 +188,7 @@ When the limit is reached, `collect` stops and says when Figma allows the next r
 | Command | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
-| `collect-graphics` | every file is there | a graphic failed, or Figma's request limit was reached; what arrived is kept | bad input, no usable token, or no evidence in that directory |
+| `collect-graphics` | every file is there | a graphic failed, or Figma's request limit was reached; what arrived is kept | bad input, no usable token, or a bundle that was not compiled from REST evidence |
 | `compile` | compiled; missing screens are on stderr, and `accountingViolations` in the output counts properties this version does not know | | bad input, or evidence from another file version than its manifest says |
 | `export-design` | spec written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
 | `export-copy` | written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
@@ -208,7 +208,7 @@ A property this version does not know, or cannot express, does not stop the expo
 
 **Before you start** lists what is not in the layer lines:
 
-- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG with one request. You can also export them in Figma: select the layer, then *Export* in the right panel.
+- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG in one request (a list of hundreds takes a few). You can also export them in Figma: select the layer, then *Export* in the right panel.
 - **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded.
 - **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
 - **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.

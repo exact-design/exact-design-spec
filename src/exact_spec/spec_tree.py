@@ -39,6 +39,7 @@ def spec_source(node: dict[str, Any], root_box: Any) -> dict[str, Any]:
     Left out: its children, metadata, and vector outlines, which the spec never
     prints and which are most of a file. `renderBox` is what Figma paints for
     the node, moved to screen coordinates; null means it paints nothing.
+    `fillAreas` says which entry of `fillOverrideTable` paints each area.
     """
 
     source = {key: value for key, value in node.items() if key not in _DROPPED_KEYS}
@@ -46,6 +47,11 @@ def spec_source(node: dict[str, Any], root_box: Any) -> dict[str, Any]:
         # Figma repeats a frame's fills under these two older names.
         source.pop("background", None)
         source.pop("backgroundColor", None)
+    if "fillOverrideTable" in source:
+        areas = node.get("fillGeometry")
+        source["fillAreas"] = [
+            area.get("overrideID") for area in areas if isinstance(area, dict)
+        ] if isinstance(areas, list) else None
     painted = node.get("absoluteRenderBounds", "")
     if painted is None or isinstance(painted, dict):
         source["renderBox"] = _relative_box(painted, root_box)

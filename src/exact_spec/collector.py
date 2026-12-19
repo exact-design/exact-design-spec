@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import html
 import http.client
+import itertools
 import json
 import math
 import os
@@ -57,7 +59,6 @@ _SPLITTABLE_STATUSES = frozenset({400, 413, 414})
 _ALLOWED_API_HOST = "api.figma.com"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 _MANIFEST = "rest/collection-manifest.json"
-_LOCK = ".collect.lock"
 # Everything this collector writes, relative to the output directory.
 _OUTPUTS = ("rest", "rest/nodes", "rest/images", _MANIFEST)
 _EVIDENCE_DIRECTORIES = (Path("rest/nodes"), Path("rest/images"))
@@ -251,11 +252,10 @@ def normalize_node_id(value: str) -> str:
     value = value.strip()
     if not value:
         raise CollectorError("Empty Figma node id")
-    if ":" in value:
-        return value
-    if "-" in value:
-        return value.replace("-", ":", 1)
-    raise CollectorError(f"Invalid Figma node id: {value}")
+    if ":" not in value and "-" not in value:
+        raise CollectorError(f"Invalid Figma node id: {value}")
+    # An address in the browser writes `I1:2;3:4` as `I1-2;3-4`.
+    return re.sub(r"(?<=\d)-(?=\d)", ":", value)
 
 
 def _resolve_expected_node_ids(
@@ -273,39 +273,48 @@ def _resolve_expected_node_ids(
     return sorted(ids)
 
 
-def _refuse_token_in_url(url: str, token: str) -> None:
-    """Refuse an address a server built around the token, %-encoded or not."""
-
-    while token:
-        if token in url:
-            raise CollectorError(_TOKEN_IN_URL)
-        decoded = urllib.parse.unquote(url)
-        if decoded == url:
-            return
-        url = decoded
-
-
 _JSON_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|(.))", re.S)
 _JSON_CONTROLS = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 
 
-def _holds_token(body: bytes, token: str) -> bool:
-    """Whether a body spells the token, literally or with JSON escapes.
+def _without_escapes(text: str) -> str:
+    """Undo one layer of JSON, URL and XML escapes.
 
-    The escapes are undone in the text itself, not by parsing it, so this also
-    covers what a parser drops: a repeated key, a body that is not valid JSON.
+    In the text itself, not by parsing it, so this also covers what a parser
+    drops: a repeated key, a body that is not valid JSON.
     """
 
-    if token.encode("utf-8") in body:
-        return True
-    if b"\\" not in body:
-        return False
-    return token in _JSON_ESCAPE.sub(
-        lambda match: chr(int(match[1], 16))
-        if match[1]
-        else _JSON_CONTROLS.get(match[2], match[2]),
-        body.decode("utf-8", "replace"),
-    )
+    if "\\" in text:
+        text = _JSON_ESCAPE.sub(
+            lambda match: chr(int(match[1], 16))
+            if match[1]
+            else _JSON_CONTROLS.get(match[2], match[2]),
+            text,
+        )
+    if "%" in text:
+        text = urllib.parse.unquote(text)
+    return html.unescape(text) if "&" in text else text
+
+
+def _holds_token(value: bytes | str, token: str) -> bool:
+    """Whether a text spells the token, literally or escaped."""
+
+    text = value if isinstance(value, str) else value.decode("utf-8", "replace")
+    while token:
+        if token in text:
+            return True
+        plain = _without_escapes(text)
+        if plain == text:
+            break
+        text = plain
+    return False
+
+
+def _refuse_token_in_url(url: str, token: str) -> None:
+    """Refuse an address a server built around the token."""
+
+    if _holds_token(url, token):
+        raise CollectorError(_TOKEN_IN_URL)
 
 
 def _validate_figma_api_url(value: str) -> None:
@@ -320,10 +329,16 @@ def _validate_figma_api_url(value: str) -> None:
         raise CollectorError("Only https://api.figma.com requests are allowed")
 
 
+def _asked_version(url: str) -> list[str]:
+    return urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("version", [])
+
+
 class _FigmaApiOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _validate_figma_api_url(newurl)
         _refuse_token_in_url(newurl, req.get_header("X-figma-token", ""))
+        if _asked_version(newurl) != _asked_version(req.full_url):
+            raise CollectorError("Figma redirected the request to another file version")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -800,11 +815,7 @@ class _Run:
     def must_keep_replaced(self) -> bool:
         """The directory holds good evidence and this run has none to replace it."""
 
-        return (
-            self.replaced is not None
-            and bool(self.replaced.get("collectedNodeIds"))
-            and not self.collected_ids
-        )
+        return bool(_accepted_entries(self.replaced)) and not self.collected_ids
 
 
 def _staged_path(path: Path, sha256: str) -> Path:
@@ -819,6 +830,18 @@ def _write_new(path: Path, body: bytes) -> None:
     path.unlink(missing_ok=True)
     with path.open("xb") as file:
         file.write(body)
+
+
+def _set_aside(path: Path) -> None:
+    """Move a file this tool did not write out of the way, over nothing."""
+
+    names = (path.with_name(f"{path.name}.{number}.kept") for number in itertools.count(1))
+    aside = next(name for name in names if not os.path.lexists(name))
+    path.rename(aside)
+    _notice(
+        f"{path.name} was not written by this tool; it is now {aside.name} "
+        "in the same directory"
+    )
 
 
 def _accepted_entries(manifest: dict[str, Any] | None) -> dict[str, Any]:
@@ -855,17 +878,24 @@ def _only_run_in(directory: Path) -> Iterator[None]:
     if fcntl is None:
         yield
         return
-    with (directory / _LOCK).open("a") as file:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise CollectorError(
-                f"Another run is writing to {directory}. Wait for it to finish, "
-                "or use another output directory"
-            ) from None
-        except OSError:  # A file system without locks.
-            pass
+    held = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(held)
+        raise CollectorError(
+            f"Another run is writing to {directory}. Wait for it to finish, "
+            "or use another output directory"
+        ) from None
+    except OSError as error:
+        _notice(
+            f"{directory} cannot be locked ({error.strerror}); do not start a second "
+            "run on it before this one ends"
+        )
+    try:
         yield
+    finally:
+        os.close(held)
 
 
 class FigmaCollector:
@@ -879,8 +909,8 @@ class FigmaCollector:
         # Set once something ends the run; nothing is requested after that.
         self._stopped: _RunStopped | None = None
         self._waited = 0.0
-        # Hashes of the files this tool is known to have put here.
-        self._own_files: set[str] = set()
+        # Path and hash of the files this tool is known to have put here.
+        self._own_files: set[tuple[Path, str]] = set()
 
     def collect(self) -> dict[str, Any]:
         """Pin the file version, then fetch what is not on disk at that version.
@@ -922,7 +952,10 @@ class FigmaCollector:
     def _collect(self, expected_ids: list[str]) -> dict[str, Any]:
         file_info = self._look_up_file()
         previous = self._load_previous_manifest()
-        self._own_files = {str(item.get("sha256")) for item in _recorded_files(previous)}
+        self._own_files = {
+            (self.output_dir / item["path"], str(item.get("sha256")))
+            for item in _recorded_files(previous)
+        }
         # Version numbers are only comparable inside one file.
         same = (
             previous is not None
@@ -1052,17 +1085,13 @@ class FigmaCollector:
     def _take_name(self, waiting: Path, path: Path) -> None:
         """Give a finished file its name. A file of unknown origin there is kept."""
 
-        self._own_files.add(hashlib.sha256(waiting.read_bytes()).hexdigest())
+        new = hashlib.sha256(waiting.read_bytes()).hexdigest()
         if path.is_file() and not path.is_symlink():
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            if digest not in self._own_files:
-                aside = path.with_name(f"{path.name}.{digest[:8]}.kept")
-                os.replace(path, aside)
-                _notice(
-                    f"{path.name} was not written by this tool; it is now {aside.name} "
-                    "in the same directory"
-                )
+            if digest != new and (path, digest) not in self._own_files:
+                _set_aside(path)
         os.replace(waiting, path)
+        self._own_files.add((path, new))
 
     def _look_up_file(self) -> dict[str, Any]:
         """The file's current version and name.
@@ -1100,7 +1129,7 @@ class FigmaCollector:
         if data is None:
             raise CollectorError(
                 "Failed to fetch Figma file metadata: "
-                + str(reason).replace(self._token, "[token removed]")
+                + self._without_token(str(reason))
             )
         version = _usable_version(data.get("version"))
         if version is None:
@@ -1153,7 +1182,11 @@ class FigmaCollector:
             return None
         path = self._node_path(node_id)
         body = self._recorded_bytes(path, entry)
-        if body is None or not _validate_node_payload(body, node_id, run.version)[0]:
+        if (
+            body is None
+            or len(body) > MAX_RAW_RESPONSE_BYTES
+            or not _validate_node_payload(body, node_id, run.version)[0]
+        ):
             return None
         kept = {key: entry[key] for key in _SLICE_KEYS if key in entry}
         return self._node_entry(path, body, entry.get("httpStatus", 200), kept)
@@ -1276,7 +1309,10 @@ class FigmaCollector:
         """Last guard before a write: an API error text may echo the request."""
 
         if isinstance(value, str):
-            return value.replace(self._token, "[token removed]")
+            value = value.replace(self._token, "[token removed]")
+            if _holds_token(value, self._token):
+                return "[text removed: it spelled the Figma token]"
+            return value
         if isinstance(value, list):
             return [self._without_token(item) for item in value]
         if isinstance(value, dict):
@@ -1463,6 +1499,6 @@ class FigmaCollector:
             )
         except CollectorError as error:
             # A network error can quote the request it failed on.
-            if self._token not in str(error):
+            if not _holds_token(str(error), self._token):
                 raise
             raise type(error)(self._without_token(str(error))) from None

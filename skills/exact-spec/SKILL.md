@@ -39,11 +39,11 @@ NODE_IDS="12:34,12:56"
 python3 "$HARNESS" collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images
 ```
 
-Use one `OUT` directory per Figma file. It keeps the frames collected earlier at the same version, so coming back for one of them costs nothing. Run the next step only after this one succeeded, or after you decided to go on with what arrived: the later commands read whatever is in the directory, also what an earlier run left there.
+Use one `OUT` directory per Figma file. It keeps the frames collected earlier at the same version, so coming back for one of them does not ask for it again. Run the next step only after this one succeeded, or after you decided to go on with what arrived: the later commands read whatever is in the directory, also what an earlier run left there.
 
 Exit `0` proves `expected == collected` (nodes and images) at one pinned file version. Exit `2` means the collection is incomplete, or Figma answered with a different version than the one pinned. Unless the limit below was reached, run the same command again: it keeps the frames and images it already has and fetches the rest, also after an interrupted run. If only rendered images are missing (`"complete": true`, `"imagesComplete": false`), continue: the spec does not need them. If frames still fail, stop and report the `failures` listed in `rest/collection-manifest.json`. `collect` writes a `.gitignore` containing `*` into its output directory; if it warns that the output is not ignored, keep the directory out of source control yourself.
 
-Figma limits these requests, and a file on the free plan gets only a few per month. A run uses one limited request for all frames together, one more with `--include-images`, and one more if the token lacks `file_metadata:read`. So put every node id in one command, never one command per frame, and do not collect again "to be sure".
+Figma limits these requests, and a file on the free plan gets only a few per month. A run uses one limited request for all frames together (a few when the list is hundreds of ids long), one more with `--include-images`, and one more if the token lacks `file_metadata:read`. So put every node id in one command, never one command per frame, and do not collect again "to be sure".
 
 If `collect` prints `Figma's API limit was reached`, stop. Do not retry, loop, sleep, raise `--max-wait` or split the request: each attempt is refused until the time in the message. Tell the user how long Figma asks to wait, that what was collected is kept, and that the same command then asks only for what is missing. If some frames arrived, offer to continue with those.
 
@@ -87,13 +87,13 @@ Read the whole spec, starting with the explanation of its words and `Before you 
 
 Text is a JSON string: `\n` is a line break, and spaces inside the quotes belong to the text. If you need to point at a layer in Figma, add `--node-ids` to the export.
 
-4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise name all the ids in one command, because each run costs one limited request:
+4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise name all the ids in one command, because each run costs at least one limited request:
 
 ```bash
-python3 "$HARNESS" collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+python3 "$HARNESS" collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
-It downloads them as SVG, at the version the spec was made from, and prints the file name for each id. For a layer with an `image fill`, use `--format png` (twice the size unless `--scale` says otherwise); a PNG also shows whatever lies inside that layer, so if it has children, ask the user for the original image. The files already have the colors, opacity, effects and rotation from the line, so do not apply those again. Exit `2` names what failed under `failures`. If Figma refuses, or the user prefers to do it, ask them to select those layers in Figma and use Export, SVG.
+It downloads them as SVG, asking for the file version the bundle was compiled from, and prints the file name for each id. For a layer with an `image fill`, use `--format png` (twice the size unless `--scale` says otherwise); a PNG also shows whatever lies inside that layer, so if it has children, ask the user for the original image. The files already have the colors, opacity, effects and rotation from the line, so do not apply those again. Exit `2` names what failed under `failures`. If Figma refuses, or the user prefers to do it, ask them to select those layers in Figma and use Export, SVG.
 
 5. **Optional: copy export** for a locale copy audit. Collect the locale frames (`--include-images` is not needed), compile, then:
 
