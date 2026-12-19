@@ -161,9 +161,9 @@ Figma limits how often the endpoints that return a design may be called. The lim
 | rendered PNGs, with `--include-images` | 1 |
 | the file version, if the token lacks `file_metadata:read` | 1 |
 
-A very long list of frames, or one that is too large for one answer, takes more. Frames and images already collected at the current file version are not requested again, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
+A very long list of frames takes more. So does a list that is too large for one answer: if Figma refuses it for its size or does not answer in time, `collect` asks for each half instead. Frames and images already collected at the current file version are not requested again, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
 
-When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
+When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. All waits of one run together never pass 5 minutes, so a value above 300 changes nothing: the run stops, says so, and continues when you run the command again. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
 
 ## What you get
 

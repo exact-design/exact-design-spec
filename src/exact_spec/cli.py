@@ -119,7 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help=(
             "Longest wait before a retry (default: 60). When Figma asks for "
-            "more, the run stops and says when to try again."
+            "more, the run stops and says when to try again. One run never "
+            "waits more than 300 seconds in total."
         ),
     )
 

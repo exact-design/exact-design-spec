@@ -47,6 +47,8 @@ Figma limits these requests, and a file on the free plan gets only a few per mon
 
 If `collect` prints `Figma's API limit was reached`, stop. Do not retry, loop, sleep, raise `--max-wait` or split the request: each attempt is refused until the time in the message. Tell the user how long Figma asks to wait, that what was collected is kept, and that the same command then asks only for what is missing. If some frames arrived, offer to continue with those.
 
+If it says the next wait would take the run past 5 minutes of waiting in total, it has already retried for you. Do not loop on it either: tell the user, and run the same command once more later. It continues where it stopped.
+
 2. **Compile.**
 
 ```bash
