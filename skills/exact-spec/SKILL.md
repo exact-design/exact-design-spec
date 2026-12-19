@@ -28,7 +28,7 @@ Only one thing needs a human decision: the **Figma URL(s)** of the frames to imp
 
 ## Workflow
 
-1. **Collect evidence.** Needs a Figma personal access token with the scope `file_content:read` in `~/.figma-token` (the bare token, or a `FIGMA_TOKEN=` line, `export` allowed) or in the `FIGMA_TOKEN` environment variable. Never print the token or store it in any artifact.
+1. **Collect evidence.** Needs a Figma personal access token with the scope `file_content:read`, and preferably `file_metadata:read`, in `~/.figma-token` (the bare token, or a `FIGMA_TOKEN=` line, `export` allowed) or in the `FIGMA_TOKEN` environment variable. Never print the token or store it in any artifact.
 
 ```bash
 OUT="figma-spec"
@@ -37,7 +37,11 @@ NODE_IDS="12:34,12:56"
 python3 "$HARNESS" collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images
 ```
 
-Exit `0` proves `expected == collected` (nodes and images) at one pinned file version. Exit `2` means the collection is incomplete, or Figma answered with a different version than the one pinned. Run the same command again: it keeps what was accepted and fetches the rest. If it still fails, stop and report the `failures` listed in `rest/collection-manifest.json`. `collect` writes a `.gitignore` containing `*` into its output directory; if it warns that the output is not ignored, keep the directory out of source control yourself.
+Exit `0` proves `expected == collected` (nodes and images) at one pinned file version. Exit `2` means the collection is incomplete, or Figma answered with a different version than the one pinned. Unless the limit below was reached, run the same command again: it keeps what was accepted and fetches the rest. If it still fails, stop and report the `failures` listed in `rest/collection-manifest.json`. `collect` writes a `.gitignore` containing `*` into its output directory; if it warns that the output is not ignored, keep the directory out of source control yourself.
+
+Figma limits these requests, and a file on the free plan gets only a few per month. A run uses one limited request for all frames together, one more with `--include-images`, and one more if the token lacks `file_metadata:read`. So put every node id in one command, never one command per frame, and do not collect again "to be sure".
+
+If `collect` prints `Figma's API limit was reached`, stop. Do not retry, loop, sleep, raise `--max-wait` or split the request: each attempt is refused until the time in the message. Tell the user how long Figma asks to wait, that what was collected is kept, and that the same command then asks only for what is missing. If every frame arrived and only rendered images are missing, continue: the spec does not need them. If some frames arrived, offer to continue with those.
 
 2. **Compile.**
 

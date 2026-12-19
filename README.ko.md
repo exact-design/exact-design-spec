@@ -38,7 +38,7 @@ codex plugin marketplace add joonseong11/exact-spec
 codex plugin add exact-spec@exact-spec
 ```
 
-**2. Figma 토큰.** `file_content:read` 스코프만 가진 personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
+**2. Figma 토큰.** personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 스코프는 `file_content:read`(필수)와 `file_metadata:read`(권장, 실행마다 [횟수 제한이 있는 요청](#figma-요청-제한)을 한 번 아낍니다)입니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
 
 **3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다.
 
@@ -109,11 +109,25 @@ PYTHONPATH=src python3 -m exact_spec --help
 
 `collect` 는 `~/.figma-token`, `--token-file` 로 지정한 파일, 환경변수 `FIGMA_TOKEN` 중에서 토큰을 읽고 `api.figma.com` 에만 보냅니다. 여러 서비스가 함께 쓰는 `.env` 라면 `FIGMA_TOKEN` 이나 `FIGMA_..._TOKEN` 줄만 쓰고 나머지는 무시합니다. 다른 변수만 있고 그런 줄이 없으면 거부합니다. 다른 서비스의 시크릿을 Figma 로 보내지 않기 위해서입니다. 오류 메시지는 파일 내용을 인용하지 않고, 토큰이 들어 있는 응답은 디스크에 쓰지 않습니다.
 
+### Figma 요청 제한
+
+Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합니다. 한도는 파일이 속한 플랜을 따르고, 무료 플랜의 파일은 한 달에 쓸 수 있는 횟수가 적습니다. 그래서 `collect` 는 되도록 적게 요청합니다.
+
+| 횟수 제한이 있는 요청 | 실행 한 번에 |
+|---|---|
+| 프레임 전부를 한꺼번에 | 1 |
+| 렌더 PNG(`--include-images` 를 줄 때) | 1 |
+| 파일 버전(토큰에 `file_metadata:read` 가 없을 때) | 1 |
+
+프레임이 아주 많거나 Figma 가 한 번에 돌려주지 못하면 더 듭니다. 현재 파일 버전으로 이미 수집한 프레임과 이미지는 다시 요청하지 않습니다. 필요한 프레임은 `--node-ids` 하나에 모두 적으세요. 프레임마다 명령을 따로 실행하면 그 횟수만큼 듭니다.
+
+한도에 닿으면 `collect` 는 멈추고 Figma 가 언제 다시 받아 주는지 알려 줍니다. 며칠 뒤일 수도 있습니다. 그때까지 수집한 것은 남아 있으니, 그 시간이 지난 뒤 같은 명령을 다시 실행하면 나머지만 요청합니다. 더 일찍 실행해도 소용없습니다. 60초까지는 기다렸다가 다시 시도하고, 이 값은 `--max-wait` 로 바꿉니다. 한도는 Figma 가 언제든 바꿀 수 있으니 [Figma 의 안내](https://developers.figma.com/docs/rest-api/rate-limits/)를 확인하세요.
+
 ## 결과물
 
 | 파일 | 내용 |
 |---|---|
-| `evidence/` | 파일 버전 하나에 고정한 Figma REST 원본과 SHA-256, 렌더 PNG(헤더만 검사하고 픽셀은 읽지 않습니다). 무엇을 요청했고 무엇이 왔는지 기록합니다. |
+| `evidence/` | 파일 버전 하나에 고정한 Figma REST 응답(프레임마다 파일 하나)과 SHA-256, 렌더 PNG(헤더만 검사하고 픽셀은 읽지 않습니다). 무엇을 요청했고 무엇이 왔는지 기록합니다. |
 | `bundle/` | 컴파일된 Design IR 과 속성 회계. 기계용 형태이고 내보내기의 입력입니다. |
 | `spec.md` | 읽을 수 있는 문서 하나. Figma 의 부모/자식 순서대로 요소 트리, 노드마다 정확한 문구, 치수·색·폰트·효과·레이아웃·글자 범위별 스타일·디자인 토큰. 시안에서 숨긴 레이어는 "must not render" 로 명시합니다. |
 | `copy.json` | Figma 에 저장된 그대로의 모든 문구(공백·줄바꿈 포함)와 노드 id·화면·`visible`. 숨은 레이어의 문구도 `visible: false` 로 들어갑니다. |
@@ -124,7 +138,7 @@ PYTHONPATH=src python3 -m exact_spec --help
 
 | 명령 | `0` | `2` | `1` |
 |---|---|---|---|
-| `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부 |
+| `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, Figma 요청 한도에 닿음, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부, 또는 아무것도 쓰기 전에 한도에 닿아 멈춤(이전 증거는 그대로) |
 | `compile` | 컴파일됨. 빠진 화면은 stderr, `accountingViolations` 는 출력에 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
 | `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음, 선택한 화면에 회계 위반이 있음 | 입력 오류 |
 | `export-copy` | 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |

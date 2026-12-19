@@ -38,7 +38,7 @@ codex plugin marketplace add joonseong11/exact-spec
 codex plugin add exact-spec@exact-spec
 ```
 
-**2. Give it a Figma token.** Create a personal access token with only the `file_content:read` scope and save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
+**2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
 
 **3. Ask the agent.** Paste the link to your own frame:
 
@@ -109,11 +109,25 @@ PYTHONPATH=src python3 -m exact_spec --help
 
 `collect` reads `~/.figma-token`, the file you name with `--token-file`, or the `FIGMA_TOKEN` environment variable, and sends the token only to `api.figma.com`. In a shared `.env`, it uses the `FIGMA_TOKEN` or `FIGMA_..._TOKEN` line and ignores the rest. If the file has other assignments and no such line, it is refused, so that another service's secret is never sent to Figma. Error messages never quote the file, and a response that contains the token is not written to disk.
 
+### Figma's request limits
+
+Figma limits how often the endpoints that return a design may be called. The limit follows the plan of the file, and files on the free plan get a small number per month, so `collect` asks as rarely as it can:
+
+| Limited request | Per run |
+|---|---|
+| the frames, all together | 1 |
+| rendered PNGs, with `--include-images` | 1 |
+| the file version, if the token lacks `file_metadata:read` | 1 |
+
+A very long list of frames, or one Figma cannot serve in one answer, takes more. Frames and images already collected at the current file version are not requested again. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
+
+When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
+
 ## What you get
 
 | File | What it is |
 |---|---|
-| `evidence/` | Raw Figma REST responses with SHA-256 hashes, pinned to one file version, plus rendered PNGs (header checked, not decoded). Records what was asked for and what arrived. |
+| `evidence/` | What the Figma REST API returned, one file per frame with a SHA-256 hash, pinned to one file version, plus rendered PNGs (header checked, not decoded). Records what was asked for and what arrived. |
 | `bundle/` | The compiled Design IR and per-property accounting. Machine-shaped; input to the exports. |
 | `spec.md` | One readable document: element tree in Figma's parent/child order, exact copy on the node that shows it, geometry, color, type, effects, layout, per-range text styles, design tokens. Layers hidden in the design are marked "must not render". |
 | `copy.json` | Every string exactly as Figma stores it, spaces and line breaks included, with its node id, its screen and `visible`. Text on hidden layers is included with `visible: false`. |
@@ -124,7 +138,7 @@ PYTHONPATH=src python3 -m exact_spec --help
 
 | Command | `0` | `2` | `1` |
 |---|---|---|---|
-| `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, or a response reported another file version than the pinned one | bad input, no usable token, or Figma refused the file |
+| `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
 | `compile` | compiled; missing screens are on stderr, `accountingViolations` is in the output | | bad input, or evidence from another file version than its manifest says |
 | `export-design` | spec written | refused: a requested screen was never collected, the bundle has no screens, or a selected screen has accounting violations | bad input |
 | `export-copy` | written | refused: a requested screen was never collected, or the bundle has no screens | bad input |

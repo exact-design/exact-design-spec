@@ -167,7 +167,7 @@ NODE_IDS="12:34,12:56"
 exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output evidence --include-images
 ```
 
-파일 키는 URL 의 `/design/` 다음 부분이고, `node-id=12-34`는 `12:34`(콜론)로 변환합니다. exit 0이 `expected == collected` 증명입니다. 다시 실행하면 직전 실행이 통과시킨 노드만 저장 바이트의 해시를 확인해 재사용하고, 파일이나 파일 버전이 다르면 전부 다시 받습니다(혼합 금지). 렌더 PNG 는 헤더(시그니처, IHDR, 크기)만 검사합니다.
+파일 키는 URL 의 `/design/` 다음 부분이고, `node-id=12-34`는 `12:34`(콜론)로 변환합니다. exit 0이 `expected == collected` 증명입니다. 다시 실행하면 직전 실행이 통과시킨 노드만 저장 바이트의 해시를 확인해 재사용하고, 파일이나 파일 버전이 다르면 전부 다시 받습니다(혼합 금지). 노드는 한 요청으로 모아 받습니다. Figma 의 요청 한도에 닿으면 기다리지 않고 멈춥니다([README 의 설명](../README.ko.md#figma-요청-제한)). 렌더 PNG 는 헤더(시그니처, IHDR, 크기)만 검사합니다.
 
 **2. 컴파일** — canonical JSON을 IR로 매핑하고 모든 속성을 회계 처리합니다.
 
