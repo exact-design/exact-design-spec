@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import html
 import json
-import math
 import re
 import shutil
 from dataclasses import dataclass
@@ -15,7 +14,30 @@ from .data_contract import (
     validate_data_contract,
     validate_data_contract_semantics,
 )
+from .figma_values import (
+    TEXT_ALIGN_TO_CSS,
+    TEXT_CASE_TO_CSS,
+    TEXT_DECORATION_TO_CSS,
+    alias_id,
+    linear_gradient,
+    has_positive_dimensions,
+    number as _number,
+    paint_hex,
+    rgba_hex,
+)
 from .slot_proposal import analyze_slot_candidates
+from .spec_properties import (
+    NEUTRAL_BLEND_MODES,
+    NON_VISUAL_KEYS,
+    NON_VISUAL_STYLE_KEYS,
+    VISUAL_EFFECT_KEYS,
+    VISUAL_KEYS,
+    VISUAL_PAINT_KEYS,
+    VISUAL_STYLE_KEYS,
+    describe_node,
+    variable_aliases,
+    visible_paints,
+)
 from .util import (
     check_png_header,
     ensure_gitignore_all,
@@ -92,117 +114,11 @@ COMPILED_KEYS = frozenset(
     }
 )
 
-# Canonical properties that stay in the preserved raw evidence without being
-# compiled into the IR. Anything outside both registries is an accounting
-# violation, so new Figma properties can never enter a bundle silently.
-OPAQUE_KEYS = frozenset(
-    {
-        # geometry, transform and rasterization detail
-        "absoluteRenderBounds",
-        "arcData",
-        "booleanOperation",
-        "constraints",
-        "cornerSmoothing",
-        "fillGeometry",
-        "fillOverrideTable",
-        "preserveRatio",
-        "relativeTransform",
-        "rotation",
-        "size",
-        "strokeGeometry",
-        "targetAspectRatio",
-        "uniformScaleFactor",
-        "vectorNetwork",
-        "vectorPaths",
-        # paint and stroke rendering detail
-        "background",
-        "backgroundColor",
-        "blendMode",
-        "complexStrokeProperties",
-        "isMask",
-        "isMaskOutline",
-        "maskType",
-        "strokeAlign",
-        "strokeCap",
-        "strokeDashes",
-        "strokeJoin",
-        "strokeMiterAngle",
-        # prototyping and navigation
-        "flowStartingPoints",
-        "interactions",
-        "overflowDirection",
-        "prototypeBackgrounds",
-        "prototypeDevice",
-        "prototypeStartNodeID",
-        "reactions",
-        "transitionDuration",
-        "transitionEasing",
-        "transitionNodeID",
-        # component and design-system references
-        "componentId",
-        "componentPropertyDefinitions",
-        "componentPropertyReferences",
-        "componentProperties",
-        "componentSetId",
-        "description",
-        "documentationLinks",
-        "exposedInstances",
-        "isExposedInstance",
-        "key",
-        "overrides",
-        "publishStatus",
-        "remote",
-        "styles",
-        "variantProperties",
-        # layout hints not expressed as CSS by this compiler
-        "counterAxisAlignContent",
-        "counterAxisAlignItems",
-        "counterAxisSizingMode",
-        "counterAxisSpacing",
-        "itemReverseZIndex",
-        "layoutAlign",
-        "layoutGrids",
-        "layoutGrow",
-        "layoutPositioning",
-        "layoutSizingHorizontal",
-        "layoutSizingVertical",
-        "layoutVersion",
-        "layoutWrap",
-        "maxHeight",
-        "maxWidth",
-        "minHeight",
-        "minWidth",
-        "primaryAxisAlignItems",
-        "primaryAxisSizingMode",
-        "strokesIncludedInLayout",
-        # text detail beyond the compiled typography contract
-        "characterStyleOverrides",
-        "hyperlink",
-        "lineIndentations",
-        "lineTypes",
-        "listSpacing",
-        "maxLines",
-        "paragraphIndent",
-        "paragraphSpacing",
-        "styleOverrideTable",
-        "textTruncation",
-        # container, workflow and plugin metadata
-        "annotations",
-        "clipsContent",
-        "devStatus",
-        "explicitVariableModes",
-        "exportSettings",
-        "isFixed",
-        # star shape geometry (STAR nodes)
-        "count",
-        "starInnerScale",
-        "measurements",
-        "pluginData",
-        "scrollBehavior",
-        "sectionContentsHidden",
-        "sharedPluginData",
-    }
-)
+# Canonical properties that stay in the preserved raw evidence without entering
+# the gated style contract. Anything outside both registries is an accounting
+# violation, so new Figma properties can never enter a bundle silently. The
+# visual half is stated or listed as a gap in the spec; see `spec_properties`.
+OPAQUE_KEYS = NON_VISUAL_KEYS | VISUAL_KEYS
 
 # Nested registries. A canonical property that lives inside `style`, a paint or
 # an effect is just as capable of hiding a design decision as a top-level one,
@@ -222,31 +138,7 @@ NESTED_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
                 "textDecoration",
             }
         ),
-        frozenset(
-            {
-                "fontPostScriptName",
-                "fontStyle",
-                "fontVariant",
-                "fontVariations",
-                "hangingList",
-                "hangingPunctuation",
-                "hyperlink",
-                "italic",
-                "leadingTrim",
-                "letterSpacingUnit",
-                "lineHeightPercent",
-                "lineHeightPercentFontSize",
-                "lineHeightUnit",
-                "listSpacing",
-                "maxLines",
-                "opentypeFlags",
-                "paragraphIndent",
-                "paragraphSpacing",
-                "textAlignVertical",
-                "textAutoResize",
-                "textTruncation",
-            }
-        ),
+        NON_VISUAL_STYLE_KEYS | VISUAL_STYLE_KEYS,
     ),
     "fills": (
         frozenset(
@@ -259,20 +151,7 @@ NESTED_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
                 "visible",
             }
         ),
-        frozenset(
-            {
-                "blendMode",
-                "boundVariables",
-                "filters",
-                "gifRef",
-                "imageRef",
-                "imageTransform",
-                "rotation",
-                "scaleMode",
-                "scalingFactor",
-                "videoRef",
-            }
-        ),
+        VISUAL_PAINT_KEYS,
     ),
     "effects": (
         frozenset(
@@ -285,13 +164,7 @@ NESTED_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
                 "visible",
             }
         ),
-        frozenset(
-            {
-                "blendMode",
-                "boundVariables",
-                "showShadowBehindNode",
-            }
-        ),
+        VISUAL_EFFECT_KEYS,
     ),
     "absoluteBoundingBox": (
         frozenset({"x", "y", "width", "height"}),
@@ -337,25 +210,6 @@ NESTED_KEYS["boundVariables.*"] = (frozenset({"type", "id"}), frozenset())
 # walked, so descending into them here would double-count every property.
 NODE_RECURSION_EXCLUDED = frozenset({"children"})
 
-# blendMode only round-trips to CSS when it is the neutral Figma default.
-OPAQUE_BLEND_MODES = frozenset({"NORMAL", "PASS_THROUGH"})
-TEXT_ALIGN_TO_CSS = {
-    "LEFT": "left",
-    "CENTER": "center",
-    "RIGHT": "right",
-    "JUSTIFIED": "justify",
-}
-TEXT_CASE_TO_CSS = {
-    "ORIGINAL": "none",
-    "UPPER": "uppercase",
-    "LOWER": "lowercase",
-    "TITLE": "capitalize",
-}
-TEXT_DECORATION_TO_CSS = {
-    "NONE": "none",
-    "UNDERLINE": "underline",
-    "STRIKETHROUGH": "line-through",
-}
 SHADOW_EFFECT_INSET = {"DROP_SHADOW": False, "INNER_SHADOW": True}
 # Node types whose fill renders as a CSS background rather than SVG paint.
 CONTAINER_FILL_TYPES = frozenset(
@@ -632,6 +486,9 @@ class DesignCompiler:
                 }
             )
 
+        collection = (
+            accounting["restCollection"] if accounting is not None else None
+        )
         copied_contracts = self._copy_optional_contracts()
         manifest = {
             "schemaVersion": "1.0",
@@ -667,6 +524,7 @@ class DesignCompiler:
                 for screen in compiled_screens
             ],
             "contracts": copied_contracts,
+            "collection": build_collection_record(coverage, collection),
         }
         if data_contract is not None:
             manifest["warnings"] = contract_warnings
@@ -1266,141 +1124,6 @@ def _holds_dicts(value: Any) -> bool:
     )
 
 
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def channel_byte(value: float) -> int:
-    """Quantise a 0..1 channel the way `Math.round` does in the adapter.
-
-    Python's `round` is half-to-even, so 0.3 and 0.7 would land one byte below
-    the browser's value and every translucent color would mismatch.
-    """
-
-    return max(0, min(255, math.floor(value * 255 + 0.5)))
-
-
-def _channel_hex(value: float) -> str:
-    return f"{channel_byte(value):02X}"
-
-
-def rgba_hex(color: Any, opacity: float = 1.0) -> str | None:
-    """Format a Figma color in the adapter's #RRGGBB / #RRGGBBAA vocabulary."""
-
-    if not isinstance(color, dict):
-        return None
-    red = _number(color.get("r"))
-    green = _number(color.get("g"))
-    blue = _number(color.get("b"))
-    if red is None or green is None or blue is None:
-        return None
-    own_alpha = _number(color.get("a"))
-    alpha = (1.0 if own_alpha is None else own_alpha) * opacity
-    value = f"#{_channel_hex(red)}{_channel_hex(green)}{_channel_hex(blue)}"
-    # An alpha that quantises to 255 is opaque to the browser: Chromium
-    # serializes it as rgb(), which the adapter renders as plain 6-digit hex.
-    if channel_byte(alpha) >= 255:
-        return value
-    return f"{value}{_channel_hex(alpha)}"
-
-
-def paint_hex(paint: dict[str, Any]) -> str | None:
-    opacity = _number(paint.get("opacity"))
-    return rgba_hex(paint.get("color"), 1.0 if opacity is None else opacity)
-
-
-def has_positive_dimensions(width: Any, height: Any) -> bool:
-    """Report whether a node box can carry a gradient conversion at all."""
-
-    return (
-        isinstance(width, (int, float))
-        and isinstance(height, (int, float))
-        and width > 0
-        and height > 0
-    )
-
-
-def linear_gradient(
-    paint: dict[str, Any], width: float, height: float
-) -> dict[str, Any] | None:
-    """Convert a Figma linear gradient into the CSS angle convention."""
-
-    if not has_positive_dimensions(width, height):
-        return None
-    handles = paint.get("gradientHandlePositions")
-    if not isinstance(handles, list) or len(handles) < 2:
-        return None
-    start, end = handles[0], handles[1]
-    if not isinstance(start, dict) or not isinstance(end, dict):
-        return None
-    # Handles are normalized to the node box, so the rendered direction only
-    # matches the handle direction on a square node. Working in pixel space is
-    # what makes a diagonal on a wide node flatten toward horizontal.
-    start_x = (_number(start.get("x")) or 0.0) * width
-    start_y = (_number(start.get("y")) or 0.0) * height
-    end_x = (_number(end.get("x")) or 0.0) * width
-    end_y = (_number(end.get("y")) or 0.0) * height
-    delta_x = end_x - start_x
-    delta_y = end_y - start_y
-    if delta_x == 0.0 and delta_y == 0.0:
-        return None
-    # CSS measures gradient angles clockwise from "to top"; Figma handle space
-    # has y growing downwards, so "to bottom" must come out as 180.
-    angle = math.degrees(math.atan2(delta_x, -delta_y)) % 360.0
-    radians = math.radians(angle)
-    direction_x = math.sin(radians)
-    direction_y = -math.cos(radians)
-    # A CSS gradient line is centred on the box and long enough to cover it,
-    # while Figma's handles set their own start and end. Positions therefore
-    # have to be re-projected onto the CSS line, not copied across.
-    line_length = width * abs(direction_x) + height * abs(direction_y)
-    origin_x = width / 2 - direction_x * line_length / 2
-    origin_y = height / 2 - direction_y * line_length / 2
-    paint_opacity = _number(paint.get("opacity"))
-    paint_opacity = 1.0 if paint_opacity is None else paint_opacity
-    stops = []
-    for stop in paint.get("gradientStops") or []:
-        if not isinstance(stop, dict):
-            continue
-        offset = _number(stop.get("position")) or 0.0
-        point_x = start_x + offset * delta_x
-        point_y = start_y + offset * delta_y
-        # Handles may extend past the box, so a converted position outside
-        # [0, 1] is legitimate and CSS renders it.
-        position = (
-            (point_x - origin_x) * direction_x
-            + (point_y - origin_y) * direction_y
-        ) / line_length
-        stops.append(
-            {
-                "color": rgba_hex(stop.get("color"), paint_opacity),
-                "position": normalize_number(round(position, 4)),
-            }
-        )
-    return {
-        "type": "linear",
-        "angleDeg": normalize_number(round(angle, 4)),
-        "stops": stops,
-    }
-
-
-def alias_id(value: Any) -> str | None:
-    """Return the first VARIABLE_ALIAS id inside a boundVariables entry."""
-
-    if isinstance(value, dict):
-        if value.get("type") == "VARIABLE_ALIAS" and value.get("id"):
-            return str(value["id"])
-        return None
-    if isinstance(value, list):
-        for item in value:
-            found = alias_id(item)
-            if found:
-                return found
-    return None
-
-
 def build_variable_index(defs: Any) -> dict[str, str]:
     """Index get_variable_defs output by every key that could name a token."""
 
@@ -1633,7 +1356,16 @@ class CanonicalMapper:
             # see `_detect_image_fills` for why "assets": [] below does not
             # mean "no images".
             "unverifiedImageFills": [],
+            # Visual values outside the gated contract that the spec cannot
+            # state. Kept apart from `unsupported`, which the accounting gate
+            # reports on.
+            "specGaps": [],
+            # Distinct (compiled, preservedOpaque) key sets. Each element
+            # points at its own, so a count can follow a subset of the nodes.
+            "kindSets": [],
         }
+        copy: list[dict[str, Any]] = []
+        unreadable_text_ids: list[str] = []
         root_box = document.get("absoluteBoundingBox")
         elements: list[dict[str, Any]] = []
         texts: list[dict[str, Any]] = []
@@ -1668,11 +1400,23 @@ class CanonicalMapper:
                     hidden_reason,
                 )
             )
+            element_id = str(node.get("id"))
+            characters = node.get("characters")
+            if isinstance(characters, str):
+                # The copy export is verbatim, hidden layers included.
+                copy.append(
+                    {
+                        "nodeId": element_id,
+                        "value": characters,
+                        "property": "textContent",
+                        "visible": not effective_hidden,
+                    }
+                )
+            elif node.get("type") == "TEXT":
+                unreadable_text_ids.append(element_id)
             if node.get("type") != "TEXT" or effective_hidden:
                 continue
-            element_id = str(node.get("id"))
             visible_text_ids.append(element_id)
-            characters = node.get("characters")
             if not isinstance(characters, str):
                 unparsed_text_ids.append(element_id)
                 continue
@@ -1708,6 +1452,8 @@ class CanonicalMapper:
             "nonRenderingNodes": accounting["nonRenderingNodes"],
             "accountingComplete": not accounting["violations"],
             "unverifiedImageFills": accounting["unverifiedImageFills"],
+            "specGaps": accounting["specGaps"],
+            "kindSets": accounting["kindSets"],
         }
         return {
             "schemaVersion": "1.0",
@@ -1718,7 +1464,11 @@ class CanonicalMapper:
             "referenceScreenshot": None,
             "referenceScreenshotProvenance": None,
             "referenceCode": None,
+            # Trimmed and visible only: what the copy gate compares. `copy` is
+            # Figma's own characters, for the exports.
             "texts": texts,
+            "copy": copy,
+            "unreadableTextNodeIds": unreadable_text_ids,
             "elements": elements,
             # The REST collector never fetches fill image content (see
             # `_detect_image_fills`), so this is always empty -- do not read
@@ -1773,7 +1523,7 @@ class CanonicalMapper:
                 {"nodeId": node_id, "key": key, "reason": reason}
             )
 
-        self._classify_keys(node, node_id, accounting, unsupported)
+        kind_set = self._account_keys(node, node_id, accounting, unsupported)
         self._check_scaled_auto_layout(node, unsupported)
         self._detect_image_fills(node, node_id, accounting)
         style = self._map_style(node, unsupported)
@@ -1806,7 +1556,93 @@ class CanonicalMapper:
             element["tokenBindings"] = bindings
         if resolved:
             element["resolvedTokens"] = resolved
+        element["kindSet"] = kind_set
+        self._add_spec_detail(element, node, style, bindings, hidden_reason, accounting)
         return element
+
+    def _add_spec_detail(
+        self,
+        element: dict[str, Any],
+        node: dict[str, Any],
+        style: dict[str, Any],
+        bindings: dict[str, str],
+        hidden_reason: str | None,
+        accounting: dict[str, Any],
+    ) -> None:
+        """Attach what only the spec states. No gate reads these keys."""
+
+        detail = describe_node(node, hidden_reason)
+        if detail.properties:
+            element["specProperties"] = detail.properties
+        if detail.text_ranges:
+            element["textRanges"] = detail.text_ranges
+        accounting["specGaps"].extend(
+            {"nodeId": element["nodeId"], "key": key, "reason": reason}
+            for key, reason in detail.gaps
+        )
+        paints = visible_paints(node.get("fills"))
+        if (
+            style.get("backgroundColor") == TRANSPARENT
+            and paints
+            and not any(paint.get("type") == "SOLID" for _, paint in paints)
+        ):
+            # The gate contract needs some value here. The spec must not read
+            # "transparent" where a paint exists that could not be compiled.
+            element["specOmittedStyle"] = ["backgroundColor"]
+        covered = {
+            (path, variable_id)
+            for path, variable_id in self._contracted_aliases(node, bindings)
+        }
+        extra = [
+            {
+                "property": path,
+                "variableId": variable_id,
+                "name": resolve_variable_name(self.variable_index, variable_id),
+            }
+            for path, variable_id in variable_aliases(node)
+            if (path, variable_id) not in covered
+        ]
+        if extra:
+            element["variableBindings"] = extra
+
+    def _contracted_aliases(
+        self, node: dict[str, Any], bindings: dict[str, str]
+    ) -> list[tuple[str, str]]:
+        """The aliases `tokenBindings` already carries, as (path, id)."""
+
+        source = node.get("boundVariables")
+        result = []
+        for key in source if isinstance(source, dict) else ():
+            variable_id = bindings.get(self._token_style_key(key, node) or "")
+            for path, candidate in variable_aliases(
+                {"boundVariables": {key: source[key]}}
+            ):
+                if candidate == variable_id:
+                    result.append((path, candidate))
+                    break
+        return result
+
+    def _account_keys(
+        self,
+        node: dict[str, Any],
+        node_id: str,
+        accounting: dict[str, Any],
+        unsupported: Callable[[str, str], None],
+    ) -> int:
+        """Classify one node's keys and return the index of its key set."""
+
+        own = {
+            "compiled": set(),
+            "preservedOpaque": set(),
+            "violations": accounting["violations"],
+        }
+        self._classify_keys(node, node_id, own, unsupported)
+        kinds = {key: sorted(own[key]) for key in ("compiled", "preservedOpaque")}
+        for key, values in kinds.items():
+            accounting[key].update(values)
+        if kinds not in accounting["kindSets"]:
+            accounting["kindSets"].append(kinds)
+        return accounting["kindSets"].index(kinds)
 
     def _map_rect(self, node: dict[str, Any], root_box: Any) -> dict[str, Any]:
         box = node.get("absoluteBoundingBox")
@@ -1850,7 +1686,7 @@ class CanonicalMapper:
                     }
                 )
         blend_mode = node.get("blendMode")
-        if isinstance(blend_mode, str) and blend_mode not in OPAQUE_BLEND_MODES:
+        if isinstance(blend_mode, str) and blend_mode not in NEUTRAL_BLEND_MODES:
             unsupported("blendMode", f"blend mode is not compiled: {blend_mode}")
 
     def _classify_container(
@@ -2389,6 +2225,25 @@ def merge_canonical_into_screen(
             continue
         seen.add(key)
         screen["texts"].append(text)
+    # Verbatim copy from REST wins per node; attribute copy (placeholder,
+    # aria-label) and nodes REST did not return exist only in the MCP capture.
+    canonical_text_ids = {item["nodeId"] for item in canonical["copy"]}
+    hidden = {
+        item["nodeId"]: bool(item.get("effectiveHidden", item.get("hidden")))
+        for item in screen["elements"]
+    }
+    screen["copy"] = canonical["copy"] + [
+        {
+            "nodeId": item["nodeId"],
+            "value": item["value"],
+            "property": item.get("property", "textContent"),
+            "visible": not hidden.get(item["nodeId"], False),
+        }
+        for item in screen["texts"]
+        if item.get("property", "textContent") != "textContent"
+        or item["nodeId"] not in canonical_text_ids
+    ]
+    screen["unreadableTextNodeIds"] = canonical["unreadableTextNodeIds"]
     screen["propertyAccounting"] = canonical["propertyAccounting"]
     screen["canonicalEvidence"] = canonical["canonicalEvidence"]
     # Recorded for traceability even when an MCP screenshot already exists
@@ -2481,6 +2336,42 @@ def build_accounting_summary(
             "imagesComplete": not missing_image_node_ids,
             "missingImageNodeIds": missing_image_node_ids,
         },
+    }
+
+
+def build_collection_record(
+    coverage: list[dict[str, Any]], collection: dict[str, Any] | None
+) -> dict[str, Any]:
+    """What the exports need to refuse, or to own up to, an incomplete bundle."""
+
+    reasons: dict[str, list[str]] = {}
+    for failure in (collection or {}).get("failures") or []:
+        if isinstance(failure, dict) and failure.get("id"):
+            reasons.setdefault(str(failure["id"]), []).append(
+                str(failure.get("reason") or "no reason recorded")
+            )
+    missing_rest = set((collection or {}).get("missingNodeIds") or [])
+    missing = [
+        {
+            "nodeId": item["nodeId"],
+            "name": item.get("name"),
+            "reason": "; ".join(reasons.get(item["nodeId"], []))
+            or (
+                "requested but never collected; no reason recorded"
+                if item["nodeId"] in missing_rest
+                else "listed in the section inventory, but no detailed context "
+                "was captured"
+            ),
+        }
+        for item in coverage
+        if not item["status"]["contextFetched"]
+    ]
+    # A REST manifest has to say it is complete. MCP captures carry no such
+    # claim, so there the inventory above is all there is to go on.
+    declared = collection is None or collection.get("complete") is True
+    return {
+        "complete": declared and not missing,
+        "missingScreens": missing,
     }
 
 

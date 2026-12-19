@@ -7,12 +7,14 @@ import os
 import socketserver
 import sys
 from pathlib import Path
+from typing import Iterable
 
 from .assets import vendor_assets
+from .bundle import ExportRefused, describe_screen
 from .collector import CollectOptions, FigmaCollector
 from .compiler import CompileOptions, DesignCompiler
 from .copy_export import export_copy
-from .design_export import FORMATS, AccountingViolationsError, export_design
+from .design_export import FORMATS, export_design
 from .mode import (
     MODES,
     clear_mode,
@@ -47,7 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     compile_parser = commands.add_parser(
-        "compile", help="Compile raw MCP responses into Design IR."
+        "compile",
+        help="Compile collected evidence into a bundle, accounting for every property.",
     )
     compile_parser.add_argument("--input", type=Path)
     compile_parser.add_argument("--output", type=Path, required=True)
@@ -125,6 +128,15 @@ def build_parser() -> argparse.ArgumentParser:
     export_copy_parser.add_argument(
         "--format", choices=["json", "csv"], default="json"
     )
+    export_copy_parser.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help=(
+            "Export even when a requested screen was never collected. The "
+            "missing screens are reported on stderr and in the summary. "
+            "Without this flag such a bundle is refused (exit 2)."
+        ),
+    )
 
     propose_slots_parser = commands.add_parser(
         "propose-slots",
@@ -192,8 +204,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--all-properties",
         action="store_true",
         help=(
-            "Keep zero spacing and empty effect lists, which the document "
-            "omits by default for readability."
+            "Keep zero spacing, empty effect lists and the style of hidden "
+            "layers, which the document omits by default for readability."
         ),
     )
     export_design_parser.add_argument(
@@ -207,15 +219,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-incomplete",
         action="store_true",
         help=(
-            "Export even when accounting violations exist (properties the "
-            "compiler could not classify). The violations are listed in the "
-            "spec. Without this flag such a bundle is refused (exit 2)."
+            "Export even when a selected screen was never collected or has "
+            "accounting violations (properties the compiler could not "
+            "classify). The spec lists both. Without this flag such a bundle "
+            "is refused (exit 2)."
         ),
     )
     export_design_parser.add_argument(
         "--screens",
         help=(
-            "Comma-separated Figma node ids to export instead of every screen."
+            "Comma-separated Figma node ids to export instead of every "
+            "screen. The spec says how many screens it covers and names the "
+            "others that are incomplete."
         ),
     )
 
@@ -241,6 +256,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Remove .exact-spec/mode.json so the default (extract) applies.",
     )
     return parser
+
+
+def _warn(messages: Iterable[str]) -> None:
+    for message in messages:
+        print(f"warning: {message}", file=sys.stderr)
 
 
 def _run(argv: list[str] | None = None) -> int:
@@ -291,7 +311,7 @@ def _run(argv: list[str] | None = None) -> int:
         manifest = DesignCompiler(
             CompileOptions(
                 feature_id=args.feature_id,
-                input_dir=args.input or args.rest_input,
+                input_dir=args.input,
                 output_dir=args.output,
                 flow_contract=args.flow_contract,
                 component_map=args.component_map,
@@ -300,6 +320,10 @@ def _run(argv: list[str] | None = None) -> int:
                 variable_defs=args.variable_defs,
             )
         ).compile()
+        _warn(
+            f"screen {describe_screen(item)} is missing: {item['reason']}"
+            for item in manifest["collection"]["missingScreens"]
+        )
         print(json.dumps(manifest["counts"], ensure_ascii=False))
         return 0
 
@@ -403,7 +427,13 @@ def _run(argv: list[str] | None = None) -> int:
         return 0 if result["passed"] else 2
 
     if args.command == "export-copy":
-        result = export_copy(args.bundle, args.output, format=args.format)
+        result = export_copy(
+            args.bundle,
+            args.output,
+            format=args.format,
+            allow_incomplete=args.allow_incomplete,
+        )
+        _warn(result.pop("notes"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
 
@@ -449,6 +479,7 @@ def _run(argv: list[str] | None = None) -> int:
             ),
             allow_incomplete=args.allow_incomplete,
         )
+        _warn(result.pop("notes"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
 
@@ -470,7 +501,7 @@ def _run(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     try:
         return _run(argv)
-    except AccountingViolationsError as error:
+    except ExportRefused as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     except (ValueError, OSError, json.JSONDecodeError) as error:
