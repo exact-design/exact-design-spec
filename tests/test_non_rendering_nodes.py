@@ -45,7 +45,7 @@ class NonRenderingReasonTest(unittest.TestCase):
             "1:1",
             "TEXT",
             isMask=True,
-            characters="혜택 안내",
+            characters="배송 안내",
             children=[_node("1:2", "RECTANGLE")],
         )
 
@@ -124,7 +124,7 @@ class WalkCanonicalNodesTest(unittest.TestCase):
                     "1:1",
                     "GROUP",
                     isMask=True,
-                    children=[_node("1:2", "TEXT", characters="혜택 안내")],
+                    children=[_node("1:2", "TEXT", characters="배송 안내")],
                 )
             ],
         )

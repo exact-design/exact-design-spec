@@ -1,10 +1,10 @@
 """Whether a gate had work to do is read from the evidence, not from a flag.
 
-`must_evaluate` started as something a caller asserted: the token gate knew its
-policy was `hard`, the flow and component gates knew a contract existed. Three
-call sites out of sixteen could say that, and the other thirteen could reach
-`checked == 0` and report `NOT_EVALUATED` -- a status that does not fail the
-run. So a gate could be emptied and the report would stay green.
+If `must_evaluate` were only something a caller asserts, the token gate would
+know its policy is `hard` and the flow and component gates would know a contract
+exists, but every other gate could reach `checked == 0` and report
+`NOT_EVALUATED` -- a status that does not fail the run. So a gate could be
+emptied and the report would stay green.
 
 Emptying one is not hypothetical. `excludedSubtreeNames` exists so a web build
 is not asked to paint an iOS status bar, and it deletes that subtree's text
@@ -200,10 +200,10 @@ class EvidenceExpectationHarness(unittest.TestCase):
 
 
 class CopyEmptiedByExclusionTest(EvidenceExpectationHarness):
-    """The case the review called most reachable: the pilot's own config shape.
+    """The most reachable case: excluding device chrome, as intended.
 
-    `Status Bar` is a real entry in the pilot's `excludedSubtreeNames`, and the
-    mock clock inside it is a real text contract. On a screen whose only other
+    `Status Bar` is a typical entry in `excludedSubtreeNames`, and the mock
+    clock inside it is a real text contract. On a screen whose only other
     element carries no copy, excluding it takes the copy gate to zero.
     """
 

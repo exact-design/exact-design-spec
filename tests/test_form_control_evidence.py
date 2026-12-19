@@ -1,17 +1,16 @@
 """What the copy and style gates read when a design's text becomes a real field.
 
 A design draws an editable field as a static text node: the surname reads
-"Lin", the password prompt reads "Current password", both in ordinary grey. An
+"Kim", the password prompt reads "Current password", both in ordinary grey. An
 implementation that satisfies "the user can change this" renders an `<input>`
 instead, and in the DOM none of that text is where the gates were looking --
 `textContent` is empty for an input, and `color` is the colour a typed value
 *would* take rather than the grey prompt on screen.
 
-Read literally, the gates then report the working implementation as broken:
-the pilot that motivated these tests produced 43 copy and 16 style hard
-failures the moment its static spans became fields the PRD had asked for. That
-is a contract punishing behaviour, which is the failure this harness exists to
-prevent rather than cause.
+Read literally, the gates then report the working implementation as broken, the
+moment static spans become the fields the PRD asked for. That is a contract
+punishing behaviour, which is the failure this harness exists to prevent rather
+than cause.
 
 The capture already carried the answer -- `copy.value`, `copy.placeholder`, and
 now `style.placeholderStyle`. These tests hold the gates to reading what is
@@ -198,8 +197,8 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_filled_field_satisfies_the_contracted_text(self) -> None:
         """The surname the design drew as text is the input's value."""
 
-        self._write_bundle(text="Lin")
-        result = self._validate(self._write_actual(self._input(value="Lin")))
+        self._write_bundle(text="Kim")
+        result = self._validate(self._write_actual(self._input(value="Kim")))
 
         self.assertEqual(self._defects(result, "copy"), [])
 
@@ -216,10 +215,10 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_the_value_wins_over_the_placeholder(self) -> None:
         """Once a field is filled, the placeholder is not what is on screen."""
 
-        self._write_bundle(text="Lin")
+        self._write_bundle(text="Kim")
         result = self._validate(
             self._write_actual(
-                self._input(value="Lin", placeholder="Enter your surname")
+                self._input(value="Kim", placeholder="Enter your surname")
             )
         )
 
@@ -228,7 +227,7 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_wrong_value_still_fails(self) -> None:
         """The fallback must not turn the gate into a rubber stamp."""
 
-        self._write_bundle(text="Lin")
+        self._write_bundle(text="Kim")
         result = self._validate(self._write_actual(self._input(value="Lynn")))
 
         self.assertEqual(self._defects(result, "copy"), ["copy-mismatch"])
@@ -244,7 +243,7 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_field_with_neither_still_fails(self) -> None:
         """An input that shows nothing has not implemented the copy."""
 
-        self._write_bundle(text="Lin")
+        self._write_bundle(text="Kim")
         result = self._validate(self._write_actual(self._input()))
 
         self.assertEqual(self._defects(result, "copy"), ["copy-mismatch"])
@@ -252,8 +251,8 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_plain_text_node_is_unaffected(self) -> None:
         """The ordinary path keeps reading `textContent`."""
 
-        self._write_bundle(text="Lin")
-        result = self._validate(self._write_actual(self._span("Lin")))
+        self._write_bundle(text="Kim")
+        result = self._validate(self._write_actual(self._span("Kim")))
         self.assertEqual(self._defects(result, "copy"), [])
 
         result = self._validate(self._write_actual(self._span("Lynn")))
@@ -262,15 +261,15 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_stray_value_on_an_ordinary_element_proves_nothing(self) -> None:
         """Otherwise any element could claim any text by carrying an attribute.
 
-        A `<div data-node-id=… value="Lin">` renders nothing; letting its
+        A `<div data-node-id=… value="Kim">` renders nothing; letting its
         `value` satisfy the contract would turn the fallback into a way to pass
         the copy gate without putting the copy on screen.
         """
 
-        self._write_bundle(text="Lin")
+        self._write_bundle(text="Kim")
         element = {
             "text": "",
-            "copy": {"textContent": "", "tag": "div", "value": "Lin"},
+            "copy": {"textContent": "", "tag": "div", "value": "Kim"},
             "style": {"color": GREY},
         }
 
@@ -302,10 +301,10 @@ class CopyFromFormControlTest(FormControlHarness):
     def test_a_legacy_capture_without_a_tag_does_not_fall_back(self) -> None:
         """Before this change nothing recorded `tag`; stay strict, not lenient."""
 
-        self._write_bundle(text="Lin")
+        self._write_bundle(text="Kim")
         element = {
             "text": "",
-            "copy": {"textContent": "", "value": "Lin"},
+            "copy": {"textContent": "", "value": "Kim"},
             "style": {"color": GREY},
         }
 
@@ -352,11 +351,11 @@ class PlaceholderColorTest(FormControlHarness):
         exercises the value guard rather than stopping at "has no placeholder".
         """
 
-        self._write_bundle(text="Lin", color=INK)
+        self._write_bundle(text="Kim", color=INK)
         result = self._validate(
             self._write_actual(
                 self._input(
-                    value="Lin",
+                    value="Kim",
                     placeholder="Surname",
                     color=INK,
                     placeholder_color=GREY,
@@ -368,7 +367,7 @@ class PlaceholderColorTest(FormControlHarness):
         result = self._validate(
             self._write_actual(
                 self._input(
-                    value="Lin",
+                    value="Kim",
                     placeholder="Surname",
                     color="#FF0000",
                     placeholder_color=INK,
@@ -405,11 +404,11 @@ class PlaceholderColorTest(FormControlHarness):
                 )
 
     def test_a_plain_text_node_is_unaffected(self) -> None:
-        self._write_bundle(text="Lin", color=GREY)
-        result = self._validate(self._write_actual(self._span("Lin", color=GREY)))
+        self._write_bundle(text="Kim", color=GREY)
+        result = self._validate(self._write_actual(self._span("Kim", color=GREY)))
         self.assertEqual(self._defects(result, "style"), [])
 
-        result = self._validate(self._write_actual(self._span("Lin", color=INK)))
+        result = self._validate(self._write_actual(self._span("Kim", color=INK)))
         self.assertEqual(self._defects(result, "style"), ["style-mismatch"])
 
 
@@ -474,12 +473,11 @@ class PlaceholderStyleTest(FormControlHarness):
     def test_a_capture_that_measured_only_the_colour_says_so(self) -> None:
         """An older snapshot is partial evidence -- and it is still evidence.
 
-        Refusing to compare its font properties was the first attempt here, and
-        it was wrong: `::placeholder` inherits them from the input unless a rule
-        overrides them, so the base values usually *are* the prompt's. Dropping
-        them turned a usually-correct comparison into a guaranteed failure --
-        112 hard defects on a 61-screen pilot that had passed minutes earlier,
-        every one of them the harness refusing to read evidence it had.
+        Refusing to compare its font properties would be wrong: `::placeholder`
+        inherits them from the input unless a rule overrides them, so the base
+        values usually *are* the prompt's. Dropping them would turn a
+        usually-correct comparison into a guaranteed failure on every field,
+        with the harness refusing to read evidence it has.
 
         So the comparison happens and the uncertainty is named, per field.
         """

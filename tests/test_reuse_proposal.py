@@ -81,10 +81,10 @@ class ReuseProposalTest(unittest.TestCase):
             [
                 (
                     "screen:1",
-                    "Fare",
+                    "Cart",
                     [
-                        _text("text:1", "동행 수"),
-                        _text("text:2", "환급액"),
+                        _text("text:1", "담은 상품"),
+                        _text("text:2", "할인 금액"),
                         _text("text:3", "최종 결제금액"),
                         _text("text:4", "unindexed"),
                     ],
@@ -93,11 +93,11 @@ class ReuseProposalTest(unittest.TestCase):
         )
         self._write_index(
             [
-                {"value": "동행 수", "source": "src/fare.ts:10", "symbol": "a"},
-                {"value": "환급액", "source": "src/fare.ts:11", "symbol": "b"},
+                {"value": "담은 상품", "source": "src/cart.ts:10", "symbol": "a"},
+                {"value": "할인 금액", "source": "src/cart.ts:11", "symbol": "b"},
                 {"value": "최종 결제금액", "source": "src/other.ts:1"},
             ],
-            [{"name": "FareTable", "source": "src/FareTable.tsx"}],
+            [{"name": "CartTable", "source": "src/CartTable.tsx"}],
         )
 
         propose_reuse(self.bundle, self.index, self.output, min_overlap=2)
@@ -105,21 +105,21 @@ class ReuseProposalTest(unittest.TestCase):
 
         self.assertEqual(len(artifact["proposals"]), 1)
         proposal = artifact["proposals"][0]
-        self.assertEqual(proposal["source"], "src/fare.ts")
+        self.assertEqual(proposal["source"], "src/cart.ts")
         self.assertEqual(proposal["matchedCount"], 2)
         self.assertEqual(proposal["screenTextCount"], 4)
         self.assertEqual(proposal["coverage"], 0.5)
-        self.assertEqual(proposal["component"], "FareTable")
+        self.assertEqual(proposal["component"], "CartTable")
         self.assertTrue(proposal["requiresConfirmation"])
 
     def test_same_value_in_multiple_sources_proposes_every_source(self) -> None:
         self._write_bundle(
-            [("screen:1", "Fare", [_text("text:1", "동행 수")])]
+            [("screen:1", "Cart", [_text("text:1", "담은 상품")])]
         )
         self._write_index(
             [
-                {"value": "동행 수", "source": "src/a.ts:1"},
-                {"value": "동행 수", "source": "src/b.ts:2"},
+                {"value": "담은 상품", "source": "src/a.ts:1"},
+                {"value": "담은 상품", "source": "src/b.ts:2"},
             ]
         )
 
@@ -135,7 +135,7 @@ class ReuseProposalTest(unittest.TestCase):
             [
                 (
                     "screen:1",
-                    "Fare",
+                    "Cart",
                     [_text("one", "one"), _text("two", "two")],
                 )
             ]
@@ -164,7 +164,7 @@ class ReuseProposalTest(unittest.TestCase):
             [
                 (
                     "screen:1",
-                    "Fare",
+                    "Cart",
                     [
                         _text("one:first", "one"),
                         _text("one:second", "one"),
@@ -175,8 +175,8 @@ class ReuseProposalTest(unittest.TestCase):
         )
         self._write_index(
             [
-                {"value": "one", "source": "src/fare.ts:1"},
-                {"value": "two", "source": "src/fare.ts:2"},
+                {"value": "one", "source": "src/cart.ts:1"},
+                {"value": "two", "source": "src/cart.ts:2"},
             ]
         )
 
@@ -191,7 +191,7 @@ class ReuseProposalTest(unittest.TestCase):
         )
 
     def test_warning_for_empty_repo_strings(self) -> None:
-        self._write_bundle([("screen:1", "Fare", [_text("one", "one")])])
+        self._write_bundle([("screen:1", "Cart", [_text("one", "one")])])
         self._write_index([])
 
         propose_reuse(self.bundle, self.index, self.output)
@@ -201,7 +201,7 @@ class ReuseProposalTest(unittest.TestCase):
         )
 
     def test_warning_for_screen_without_match(self) -> None:
-        self._write_bundle([("screen:1", "Fare", [_text("one", "one")])])
+        self._write_bundle([("screen:1", "Cart", [_text("one", "one")])])
         self._write_index([{"value": "other", "source": "src/a.ts:1"}])
 
         propose_reuse(self.bundle, self.index, self.output)
@@ -210,7 +210,7 @@ class ReuseProposalTest(unittest.TestCase):
             {
                 "kind": "screen-without-match",
                 "screenNodeId": "screen:1",
-                "screenName": "Fare",
+                "screenName": "Cart",
             },
             read_json(self.output)["warnings"],
         )
@@ -227,7 +227,7 @@ class ReuseProposalTest(unittest.TestCase):
         )
 
     def test_every_proposal_requires_confirmation(self) -> None:
-        self._write_bundle([("screen:1", "Fare", [_text("one", "one")])])
+        self._write_bundle([("screen:1", "Cart", [_text("one", "one")])])
         self._write_index(
             [
                 {"value": "one", "source": "src/a.ts:1"},
@@ -409,7 +409,7 @@ class ReuseProposalTest(unittest.TestCase):
         self.assertNotIn("Traceback", stderr.getvalue())
 
     def test_markdown_cli_writes_a_readable_table(self) -> None:
-        self._write_bundle([("screen:1", "Fare", [_text("one", "one")])])
+        self._write_bundle([("screen:1", "Cart", [_text("one", "one")])])
         self._write_index([{"value": "one", "source": "src/a.ts:1"}])
         output = self.root / "reuse.md"
         stdout = io.StringIO()
@@ -433,7 +433,7 @@ class ReuseProposalTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         markdown = output.read_text(encoding="utf-8")
         self.assertIn("| Screen | Source | Matches |", markdown)
-        self.assertIn("| Fare | src/a.ts | 1 (one) |", markdown)
+        self.assertIn("| Cart | src/a.ts | 1 (one) |", markdown)
 
     def test_reuse_and_slot_proposals_use_the_same_text_filter(self) -> None:
         self.assertIs(

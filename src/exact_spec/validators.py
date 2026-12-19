@@ -32,11 +32,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Every other require* default here is True, and these two were the
     # exceptions -- which made behaviour and component identity the only parts
     # of an implementation a run could skip without saying so. A default that
-    # has to be opted into is a default that does not verify: the pilot that
-    # motivated this change shipped 61 screens whose flows were never checked
-    # and whose report was green. A project with genuinely no flows or no
-    # component library sets these to False deliberately, which is a decision
-    # someone can review; the silence was not.
+    # has to be opted into is a default that does not verify: flows nobody ever
+    # checked would still end in a green report. A project with genuinely no
+    # flows or no component library sets these to False deliberately, which is
+    # a decision someone can review; silence is not.
     "requireFlowContract": True,
     "requireComponentContract": True,
     # Existing bundles predate reviewed data slots. They keep literal copy
@@ -98,7 +97,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # matches nothing is itself reported so stale approvals surface.
     #
     #   {"gate": "style", "property": "fontFamily",
-    #    "reason": "시안이 중국어에 Pretendard 지정 — 디자이너가 오류로 확인"}
+    #    "reason": "디자이너가 시안 쪽 오류로 확인"}
     #   {"gate": "copy", "screenNodeId": "1:2", "nodeId": "1:3",
     #    "reason": "프레임 복제 시 문구 교체 누락"}
     "approvedDeviations": [],
@@ -227,13 +226,13 @@ DROP_SHADOW_NUMERIC_KEYS = ("offsetX", "offsetY", "blurRadius")
 # evidence was collected, no contract was authored, no decision was made -- and
 # there is nothing there for anyone to judge.
 #
-# This is an allowlist rather than a denylist on purpose. The first version of
-# this guard listed the types that could not be approved, which left every
-# unlisted type approvable by default and the pilot's entire blocked set --
-# `flow-test-missing`, `flow-assumption-unresolved`, `component-decision-open`,
-# 29 hard defects that all meant "we have not verified this yet" -- excusable in
-# three config lines. Defaulting to deny costs a new defect type one line in
-# `UNAPPROVABLE_DEFECT_TYPES`; defaulting to allow costs a silent pass.
+# This is an allowlist rather than a denylist on purpose. Listing the types that
+# cannot be approved leaves every unlisted type approvable by default, and types
+# such as `flow-test-missing`, `flow-assumption-unresolved` and
+# `component-decision-open`, which all mean "we have not verified this yet",
+# excusable in a few config lines. Defaulting to deny costs a new defect type
+# one line in `UNAPPROVABLE_DEFECT_TYPES`; defaulting to allow costs a silent
+# pass.
 APPROVABLE_DEFECT_TYPES = frozenset(
     {
         "component-not-observed",

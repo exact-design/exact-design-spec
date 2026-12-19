@@ -16,7 +16,7 @@ from verify_mode import unlock_verify_mode
 
 LOCALES = ("ko", "en", "ja", "zh")
 STATES = ("default", "loading", "complete")
-PROFILE_DATA = {"9:41", "F", "Fei", "design.sample@example.com"}
+PROFILE_DATA = {"9:41", "A", "Alex", "design.sample@example.com"}
 
 
 def _text(node_id: str, value: str, **overrides: Any) -> dict[str, Any]:
@@ -91,7 +91,7 @@ class SlotProposalTest(unittest.TestCase):
             },
         )
 
-    def _write_pilot_shape(self) -> None:
+    def _write_locale_state_shape(self) -> None:
         labels = {
             "ko": ("프로필 수정", "이메일", "알림"),
             "en": ("Edit profile", "Email", "Notifications"),
@@ -105,8 +105,8 @@ class SlotProposalTest(unittest.TestCase):
                 index += 1
                 profile_texts = [
                     _text(f"p:{index}:time", "9:41"),
-                    _text(f"p:{index}:initial", "F"),
-                    _text(f"p:{index}:name", "Fei"),
+                    _text(f"p:{index}:initial", "A"),
+                    _text(f"p:{index}:name", "Alex"),
                     _text(
                         f"p:{index}:email",
                         "design.sample@example.com",
@@ -117,7 +117,7 @@ class SlotProposalTest(unittest.TestCase):
                     ],
                     _text(
                         f"p:{index}:ignored",
-                        "Fei",
+                        "Alex",
                         property="aria-label",
                     ),
                 ]
@@ -134,10 +134,10 @@ class SlotProposalTest(unittest.TestCase):
 
         self._write_bundle(screens)
 
-    def test_invariant_values_match_the_pilot_shape_without_label_leaks(
+    def test_invariant_values_are_proposed_without_label_leaks(
         self,
     ) -> None:
-        self._write_pilot_shape()
+        self._write_locale_state_shape()
         output = self.root / "slots.json"
         propose_slots(self.bundle, output)
         artifact = read_json(output)
@@ -169,14 +169,14 @@ class SlotProposalTest(unittest.TestCase):
             profile_group["members"],
             [f"profile:{index}" for index in range(1, 13)],
         )
-        fei = next(
+        name = next(
             proposal
             for proposal in artifact["proposals"]
-            if proposal["group"] == "profile" and proposal["value"] == "Fei"
+            if proposal["group"] == "profile" and proposal["value"] == "Alex"
         )
-        self.assertEqual(len(fei["occurrences"]), 12)
+        self.assertEqual(len(name["occurrences"]), 12)
         self.assertEqual(
-            fei["occurrences"][0],
+            name["occurrences"][0],
             {"screenNodeId": "profile:1", "nodeId": "p:1:name"},
         )
 
@@ -230,8 +230,8 @@ class SlotProposalTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(len(read_json(strict_output)["groups"]), 4)
 
-    def test_time_is_chrome_and_every_other_pilot_value_is_a_slot(self) -> None:
-        self._write_pilot_shape()
+    def test_time_is_chrome_and_every_other_invariant_value_is_a_slot(self) -> None:
+        self._write_locale_state_shape()
         output = self.root / "slots.json"
         propose_slots(self.bundle, output)
         artifact = read_json(output)
@@ -344,12 +344,12 @@ class SlotProposalTest(unittest.TestCase):
                 (
                     "profile:1",
                     "profile",
-                    [_text("profile:1:data", "Fei"), _text("profile:1:a", "A")],
+                    [_text("profile:1:data", "Alex"), _text("profile:1:a", "A")],
                 ),
                 (
                     "profile:2",
                     "profile",
-                    [_text("profile:2:data", "Fei"), _text("profile:2:b", "B")],
+                    [_text("profile:2:data", "Alex"), _text("profile:2:b", "B")],
                 ),
             ]
         )
@@ -359,14 +359,14 @@ class SlotProposalTest(unittest.TestCase):
 
         self.assertEqual(artifact["warnings"], [])
         self.assertEqual(
-            [proposal["value"] for proposal in artifact["proposals"]], ["Fei"]
+            [proposal["value"] for proposal in artifact["proposals"]], ["Alex"]
         )
         self.assertEqual(
             artifact["proposals"][0]["signals"]["invarianceRatio"], 1 / 3
         )
 
     def test_cli_can_lower_maximum_invariance_ratio(self) -> None:
-        self._write_pilot_shape()
+        self._write_locale_state_shape()
         output = self.root / "slots.json"
         with contextlib.redirect_stdout(io.StringIO()) as stdout:
             exit_code = main(
@@ -394,7 +394,7 @@ class SlotProposalTest(unittest.TestCase):
         self.assertIn('"proposals": 0', stdout.getvalue())
 
     def test_every_proposal_requires_confirmation(self) -> None:
-        self._write_pilot_shape()
+        self._write_locale_state_shape()
         output = self.root / "slots.json"
         propose_slots(self.bundle, output)
         proposals = read_json(output)["proposals"]
@@ -452,7 +452,7 @@ class SlotProposalTest(unittest.TestCase):
     def test_artifact_contract_preserves_schema_shapes_confidence_and_signal(
         self,
     ) -> None:
-        self._write_pilot_shape()
+        self._write_locale_state_shape()
         output = self.root / "slots.json"
         propose_slots(self.bundle, output)
         artifact = read_json(output)
@@ -462,7 +462,7 @@ class SlotProposalTest(unittest.TestCase):
         }
 
         self.assertEqual(artifact["schemaVersion"], 1)
-        self.assertEqual(by_value[("profile", "Fei")]["confidence"], "medium")
+        self.assertEqual(by_value[("profile", "Alex")]["confidence"], "medium")
         email = by_value[("profile", "design.sample@example.com")]
         self.assertEqual(email["confidence"], "high")
         self.assertEqual(email["signals"]["shape"], "email")
@@ -535,7 +535,7 @@ class SlotProposalTest(unittest.TestCase):
 
     def test_invalid_ratios_are_controlled_cli_errors(self) -> None:
         self._write_bundle(
-            [("profile:1", "profile", [_text("profile:1:text", "Fei")])]
+            [("profile:1", "profile", [_text("profile:1:text", "Alex")])]
         )
         for option in ("--max-invariance-ratio", "--group-similarity"):
             for value in ("1.1", "nan", "inf", "-0.1"):
@@ -558,7 +558,7 @@ class SlotProposalTest(unittest.TestCase):
 
     def test_output_inside_bundle_is_a_controlled_error(self) -> None:
         self._write_bundle(
-            [("profile:1", "profile", [_text("profile:1:text", "Fei")])]
+            [("profile:1", "profile", [_text("profile:1:text", "Alex")])]
         )
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
@@ -589,7 +589,7 @@ class SlotProposalTest(unittest.TestCase):
             with self.subTest(case=case):
                 self.bundle = self.root / case / "bundle"
                 self._write_bundle(
-                    [("profile:1", "profile", [_text("profile:1:text", "Fei")])]
+                    [("profile:1", "profile", [_text("profile:1:text", "Alex")])]
                 )
                 manifest_path = self.bundle / "manifest.json"
                 manifest = read_json(manifest_path)
@@ -624,7 +624,7 @@ class SlotProposalTest(unittest.TestCase):
                 self.assertNotIn("Traceback", errors.getvalue())
 
     def test_markdown_format_writes_human_readable_tables(self) -> None:
-        self._write_pilot_shape()
+        self._write_locale_state_shape()
         output = self.root / "slots.md"
         with contextlib.redirect_stdout(io.StringIO()) as stdout:
             exit_code = main(
@@ -644,7 +644,7 @@ class SlotProposalTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         markdown = output.read_text(encoding="utf-8")
         self.assertIn("| Group | Value | Kind |", markdown)
-        self.assertIn("| profile | Fei | slot |", markdown)
+        self.assertIn("| profile | Alex | slot |", markdown)
         self.assertIn('"proposals": 5', stdout.getvalue())
 
     def test_markdown_escapes_group_and_value_table_syntax(self) -> None:

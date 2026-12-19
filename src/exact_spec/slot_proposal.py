@@ -14,11 +14,10 @@ evidence, not proof: every item requires confirmation and nothing here is
 applied to the bundle or validator.
 
 Known limitations: locale-specific formatting can hide data that appears as
-different literals (for example, English ``1``/``0`` versus Korean
-``1개``/``0개`` in ``bundle-v10/screens/21823-41542.json`` versus
-``bundle-v10/screens/21823-47812.json``). The invariance ratio also measures
-unique strings rather than semantic similarity, so text-sparse screens can
-propose static labels or block real data as a group.
+different literals (for example, English ``1 item`` versus Korean ``1개``).
+The invariance ratio also measures unique strings rather than semantic
+similarity, so text-sparse screens can propose static labels or block real
+data as a group.
 """
 
 from __future__ import annotations
@@ -56,10 +55,10 @@ def propose_slots(
 
     Variant count alone cannot distinguish meaningfully different variants from
     several copies of the same locale and state. The invariant-to-union ratio
-    measures that diversity without depending on language: pilot groups with
-    useful variation were at most 9.5% invariant, while false-positive groups
-    were 60% invariant. Groups above the configured threshold are therefore
-    reported for review instead of producing proposals.
+    measures that diversity without depending on language: real variants share
+    few strings, near-identical copies share most of them. Groups above the
+    configured threshold are therefore reported for review instead of producing
+    proposals.
     """
 
     if format not in FORMATS:

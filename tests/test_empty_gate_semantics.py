@@ -1,11 +1,10 @@
 """What a gate that measured nothing is allowed to report.
 
-A gate with `checked == 0` raised no defect because it looked at nothing. The
-harness used to record that as `NOT_EVALUATED` and still let the run pass, so a
-policy set to `hard` could be entirely inert without saying so. That is what
-happened to a 61-screen pilot: `tokenUsagePolicy` was `"hard"`, every Figma
-variable binding in the file failed to resolve to a token name, the gate
-iterated zero elements, and the report came back green.
+A gate with `checked == 0` raised no defect because it looked at nothing. If
+that is recorded as `NOT_EVALUATED` and the run still passes, a policy set to
+`hard` can be entirely inert without saying so: with `tokenUsagePolicy` at
+`"hard"` and no Figma variable binding resolved to a token name, the gate
+iterates zero elements and the report comes back green.
 
 These tests fix the boundary. A gate whose policy is explicitly `hard`, or a
 contract that exists at all, has to measure something; a gate switched `off` or
@@ -29,7 +28,7 @@ from test_token_gate import CUSTOM_PROPERTY, TOKEN, TokenGateHarness
 
 
 class UnresolvedTokenBindingTest(TokenGateHarness):
-    """The pilot's actual failure, reproduced at fixture scale."""
+    """A hard token policy with bindings that never resolved to a name."""
 
     def _drop_resolved_tokens(self) -> None:
         """Leave the variable binding in place but remove its resolved name.

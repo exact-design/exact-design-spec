@@ -1,7 +1,7 @@
-"""Regressions for the findings of the 2026-08-07 adversarial review.
+"""Regressions for findings from an adversarial review of the gates.
 
-Every test here fails against the pre-review behaviour and is named after the
-finding it pins, so a future rewrite cannot quietly reintroduce the gap.
+Every test here is named after the finding it pins (M1, B1, R3, ...), so a
+future rewrite cannot quietly reintroduce the gap.
 """
 
 from __future__ import annotations
@@ -35,29 +35,28 @@ from test_gates_canonical import (
 )
 
 
-# The live payload the reviewer captured on 2026-08-07 carries keys that did
-# not exist when the registries were first written. Compiling it is the proof
-# that nested accounting covers today's Figma REST schema, not a 2024 one.
-LIVE_TEXT_STYLE = {
-    "fontFamily": "Pretendard",
-    "fontPostScriptName": "Pretendard-SemiBold",
-    "fontStyle": "SemiBold",
-    "fontWeight": 600,
-    "fontSize": 14.0,
-    "letterSpacing": -0.35,
-    "lineHeightPx": 22.4,
-    "lineHeightPercent": 114.0,
-    "lineHeightPercentFontSize": 160.0,
+# The nested keys a current Figma REST response carries on a text style and an
+# image paint, with made-up values. Accounting has to know every one of them.
+CURRENT_TEXT_STYLE = {
+    "fontFamily": "Inter",
+    "fontPostScriptName": "Inter-Bold",
+    "fontStyle": "Bold",
+    "fontWeight": 700,
+    "fontSize": 20.0,
+    "letterSpacing": -0.5,
+    "lineHeightPx": 30.0,
+    "lineHeightPercent": 125.0,
+    "lineHeightPercentFontSize": 150.0,
     "lineHeightUnit": "FONT_SIZE_%",
     "textAlignHorizontal": "CENTER",
     "textAlignVertical": "CENTER",
     "textAutoResize": "WIDTH_AND_HEIGHT",
 }
-LIVE_IMAGE_PAINT = {
+CURRENT_IMAGE_PAINT = {
     "blendMode": "NORMAL",
     "type": "IMAGE",
     "scaleMode": "FILL",
-    "imageRef": "6f2d1c4e",
+    "imageRef": "00000001",
 }
 
 
@@ -97,7 +96,7 @@ class CompilerRegressionTest(unittest.TestCase):
     # ---- M1 alpha byte parity -------------------------------------------
 
     def _translucent_112233(self, opacity: float) -> str | None:
-        """The exact paint the reviewer probed in Chromium, at one alpha."""
+        """One translucent paint, at the given alpha."""
 
         return paint_hex(
             solid(17 / 255, 34 / 255, 51 / 255, opacity=opacity)
@@ -463,15 +462,15 @@ class CompilerRegressionTest(unittest.TestCase):
             node["style"]["textAlignHorizontal"] = figma_value
             self.assertEqual(self._style(node, "1:1")["textAlign"], css)
 
-    def test_m3_live_2026_payload_shape_compiles_without_violations(self) -> None:
+    def test_m3_current_payload_shape_compiles_without_violations(self) -> None:
         document = frame_node(
             "1:1",
             targetAspectRatio={"x": 16.0, "y": 9.0},
-            fills=[LIVE_IMAGE_PAINT],
+            fills=[CURRENT_IMAGE_PAINT],
             strokes=[solid(0.0, 0.0, 0.0, blendMode="NORMAL", opacity=1.0)],
             strokeWeight=1.0,
             children=[
-                text_node("1:2", "Copy", style=dict(LIVE_TEXT_STYLE)),
+                text_node("1:2", "Copy", style=dict(CURRENT_TEXT_STYLE)),
             ],
         )
         screen = self._screen(document)
