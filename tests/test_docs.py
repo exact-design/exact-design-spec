@@ -204,38 +204,6 @@ class ShellExampleTest(unittest.TestCase):
                 self.assertIn("## Layers", excerpt)
                 self.assertIn(excerpt, spec)
 
-    @unittest.skipUnless(SHELLS, "needs bash or zsh")
-    def test_the_graphics_request_sends_only_a_figma_token(self) -> None:
-        [block] = [
-            item for item in blocks(SKILL) if "api.figma.com/v1/images" in item.body
-        ]
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            # Stands in for curl: shows its arguments and the header it is fed.
-            (root / "curl").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\ncat\n')
-            (root / "curl").chmod(0o755)
-            for content in (
-                "figd_abc-1_2\n",
-                "export FIGMA_TOKEN='figd_abc-1_2'\n",
-                "OTHER_SECRET=hunter2\nFIGMA_TOKEN=figd_abc-1_2\nLAST=x\n",
-            ):
-                (root / ".figma-token").write_text(content, encoding="utf-8")
-                for shell in SHELLS:
-                    with self.subTest(content, shell=shell):
-                        result = subprocess.run(
-                            [shell, "-c", block.body],
-                            env={
-                                "HOME": str(root), "FILE_KEY": "AbC123",
-                                "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                            },
-                            capture_output=True, text=True,
-                        )
-                        self.assertEqual((result.returncode, result.stderr), (0, ""))
-                        arguments, _, header = result.stdout.partition("X-Figma-Token: ")
-                        self.assertEqual(header, "figd_abc-1_2\n")
-                        self.assertIn("ids=5:01,I12:40;3:4\n", arguments)
-                        self.assertIn("https://api.figma.com/v1/images/AbC123\n", arguments)
-
 
 @unittest.skipUnless(SHELLS and shutil.which("find"), "needs a POSIX shell")
 class SkillLauncherLookupTest(unittest.TestCase):

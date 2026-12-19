@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 from exact_spec.collector import CollectorError, HTTPResponse
-from exact_spec.compiler import CompileOptions, DesignCompiler
+from exact_spec.compiler import CanonicalMapper, CompileOptions, DesignCompiler
 from exact_spec.util import read_json
 from figma_fixture import frame_node, text_node, write_rest_input
 from test_collect_limits import PNG, TOKEN, CollectCase, FakeFigma, status
@@ -91,12 +91,28 @@ class LinkTest(EvidenceCase):
         self.collect(FakeFigma(), file_key="B")
         self.assertTrue(self.mine.exists())
 
-    def test_cleanup_does_not_reach_through_a_linked_directory(self) -> None:
+    def test_a_linked_evidence_directory_is_refused(self) -> None:
         moved = self.output / "my-nodes"
         (self.output / "rest/nodes").rename(moved)
         (self.output / "rest/nodes").symlink_to(moved)
-        self.collect(FakeFigma(), file_key="B")
-        self.assertTrue((moved / "2-2.json").exists())
+        before, figma = self.evidence(), FakeFigma()
+        with self.assertRaisesRegex(CollectorError, "rest/nodes in the output directory is a link"):
+            self.collect(figma, file_key="B")
+        self.assertEqual((self.evidence(), figma.calls), (before, []))
+
+    def test_a_file_this_tool_did_not_write_is_moved_aside(self) -> None:
+        self.output = self.root / "fresh"
+        self.manifest_path = self.output / "rest/collection-manifest.json"
+        mine = self.output / "rest/nodes/1-1.json"
+        mine.parent.mkdir(parents=True)
+        mine.write_text("mine", encoding="utf-8")
+        self.assertTrue(self.collect(FakeFigma())["complete"])
+        kept = [path for path in mine.parent.iterdir() if path.name.endswith(".kept")]
+        self.assertEqual([path.read_text(encoding="utf-8") for path in kept], ["mine"])
+        self.assertIn(f"it is now {kept[0].name}", self.err)
+        # What the tool wrote itself is replaced without leaving copies behind.
+        self.collect(FakeFigma(version="8"))
+        self.assertEqual(len(list(mine.parent.iterdir())), 2)
 
     def test_cleanup_leaves_a_file_that_was_edited(self) -> None:
         edited = self.output / "rest/nodes/2-2.json"
@@ -125,6 +141,67 @@ class LinkTest(EvidenceCase):
         self.assertEqual(self.mine.read_text(encoding="utf-8"), "my notes")
         self.assertFalse(any(link.is_symlink() for link in links))
         self.assert_manifest_matches_files(manifest)
+
+
+class OtherFramesTest(EvidenceCase):
+    """Asking for other frames must not cost the ones already collected."""
+
+    def limited(self, ids, **options) -> list[str]:
+        figma = FakeFigma(**options)
+        manifest = self.collect(figma, ids, include_images=True)
+        self.assertTrue(manifest["complete"] and manifest["imagesComplete"])
+        self.assertEqual(manifest["expectedNodeIds"], sorted(ids))
+        self.assertEqual(sorted(manifest["perNode"]), sorted(ids))
+        self.assert_manifest_matches_files(manifest)
+        return figma.limited
+
+    def test_frames_not_asked_for_are_kept_at_the_same_version(self) -> None:
+        self.assertEqual(self.limited(["1:1", "2:2"]), ["nodes", "images"])
+        self.assertEqual(self.limited(["3:3"]), ["nodes", "images"])
+        self.assertEqual(self.limited(["1:1"]), [])
+        self.assertEqual(self.limited(["1:1", "2:2", "3:3"]), [])
+        self.assertNotIn("keptNodes", read_json(self.manifest_path))
+
+    def test_only_the_frames_asked_for_are_compiled(self) -> None:
+        self.limited(["1:1", "2:2"])
+        self.limited(["2:2"])
+        screens = CanonicalMapper(self.output).map_screens()
+        self.assertEqual(len(screens), 1)
+
+    def test_a_new_version_drops_them(self) -> None:
+        self.limited(["1:1", "2:2"])
+        self.limited(["2:2"])
+        self.assertEqual(self.limited(["2:2"], version="8"), ["nodes", "images"])
+        self.assertFalse((self.output / "rest/nodes/1-1.json").exists())
+        self.assertEqual(self.limited(["1:1"], version="8"), ["nodes", "images"])
+
+
+class OneRunTest(EvidenceCase):
+    def test_a_second_run_in_the_same_directory_is_refused(self) -> None:
+        refused = []
+
+        def meanwhile(kind, ids):
+            if kind == "download":
+                with self.assertRaisesRegex(CollectorError, "Another run is writing to"):
+                    self.collect(FakeFigma(version="8"))
+                refused.append(kind)
+
+        manifest = self.collect(FakeFigma(meanwhile), include_images=True)
+        self.assertEqual((refused, manifest["fileVersion"]), (["download"], "7"))
+        self.assert_manifest_matches_files(manifest)
+
+    def test_an_answer_too_large_to_compile_is_not_kept_as_good(self) -> None:
+        with mock.patch("exact_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
+            manifest = self.collect(FakeFigma())
+        self.assertFalse(manifest["complete"])
+        self.assertIn("larger than", manifest["failures"][0]["reason"])
+
+    def test_evidence_without_a_hash_is_not_compiled(self) -> None:
+        manifest = self.collect(FakeFigma())
+        del manifest["perNode"]["1:1"]["sha256"]
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "has no sha256"):
+            CanonicalMapper(self.output).map_screens()
 
 
 class InterruptedTest(EvidenceCase):

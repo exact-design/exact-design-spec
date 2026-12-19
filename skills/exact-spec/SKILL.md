@@ -39,7 +39,7 @@ NODE_IDS="12:34,12:56"
 python3 "$HARNESS" collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images
 ```
 
-Use one `OUT` directory per Figma file. Run the next step only after this one succeeded, or after you decided to go on with what arrived: the later commands read whatever is in the directory, also what an earlier run left there.
+Use one `OUT` directory per Figma file. It keeps the frames collected earlier at the same version, so coming back for one of them costs nothing. Run the next step only after this one succeeded, or after you decided to go on with what arrived: the later commands read whatever is in the directory, also what an earlier run left there.
 
 Exit `0` proves `expected == collected` (nodes and images) at one pinned file version. Exit `2` means the collection is incomplete, or Figma answered with a different version than the one pinned. Unless the limit below was reached, run the same command again: it keeps the frames and images it already has and fetches the rest, also after an interrupted run. If only rendered images are missing (`"complete": true`, `"imagesComplete": false`), continue: the spec does not need them. If frames still fail, stop and report the `failures` listed in `rest/collection-manifest.json`. `collect` writes a `.gitignore` containing `*` into its output directory; if it warns that the output is not ignored, keep the directory out of source control yourself.
 
@@ -78,7 +78,7 @@ python3 "$HARNESS" export-design --bundle "$OUT/bundle" --output "$OUT/home.md" 
 Read the whole spec, starting with the explanation of its words and `Before you start`. Every value on a layer line is Figma's own and can be implemented as written. What needs more than that:
 
 - A `graphic` line is an icon, logo or illustration. The line has its place, size and colors, but not its shape. Get the file (below). Never draw it yourself from the name or the colors.
-- `image fill` has an `imageRef` but no picture. Ask for the image, or export the node id on that line the same way as a graphic.
+- `image fill` has an `imageRef` but no picture. Ask for the image, or get the node id on that line as a PNG (below).
 - `⚠ not expressed` is a value Figma sent that has no CSS equivalent, such as a mask. Implement it by hand from the raw value on the line, or tell the user it is open.
 - `⚠ Unknown to this version` is a property newer than this tool, with its raw JSON. Check whether it changes the picture, and report it.
 - `⚠ Text that could not be read` is missing copy. Ask for it.
@@ -87,15 +87,13 @@ Read the whole spec, starting with the explanation of its words and `Before you 
 
 Text is a JSON string: `\n` is a line break, and spaces inside the quotes belong to the text. If you need to point at a layer in Figma, add `--node-ids` to the export.
 
-4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise ask Figma for all of them in one request, as SVG. It counts as one limited request, so do not send one per icon:
+4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise name all the ids in one command, because each run costs one limited request:
 
 ```bash
-GRAPHICS="5:01,I12:40;3:4"
-TOKEN="${FIGMA_TOKEN:-$(sed -nE 's/^.*(figd_[A-Za-z0-9_-]+).*$/\1/p' "$HOME/.figma-token" | head -n 1)}"
-printf 'X-Figma-Token: %s\n' "$TOKEN" | curl -sS -G -H @- --data-urlencode "ids=$GRAPHICS" -d "format=svg" "https://api.figma.com/v1/images/$FILE_KEY"
+python3 "$HARNESS" collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
-The answer has a download address for each id under `images`. Download them right away, without the token; the addresses expire. `null` means Figma could not render that node. The files already have the colors, opacity, effects and rotation from the line, so do not apply those again. If the request is refused, or the user prefers to do it, ask them to select those layers in Figma and use Export, SVG.
+It downloads them as SVG, at the version the spec was made from, and prints the file name for each id. For a layer with an `image fill`, use `--format png` (twice the size unless `--scale` says otherwise); a PNG also shows whatever lies inside that layer, so if it has children, ask the user for the original image. The files already have the colors, opacity, effects and rotation from the line, so do not apply those again. Exit `2` names what failed under `failures`. If Figma refuses, or the user prefers to do it, ask them to select those layers in Figma and use Export, SVG.
 
 5. **Optional: copy export** for a locale copy audit. Collect the locale frames (`--include-images` is not needed), compile, then:
 

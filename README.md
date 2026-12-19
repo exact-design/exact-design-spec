@@ -134,6 +134,12 @@ exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-i
 exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
+Download the icons and illustrations the spec names, as SVG and at the version it was made from. Files already there at that version are not asked for again. For a photo, add `--format png`:
+
+```bash
+exact-spec collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+```
+
 Export only the copy, as JSON or CSV, to compare with a message catalog:
 
 ```bash
@@ -160,8 +166,9 @@ Figma limits how often the endpoints that return a design may be called. The lim
 | the frames, all together | 1 |
 | rendered PNGs, with `--include-images` | 1 |
 | the file version, if the token lacks `file_metadata:read` | 1 |
+| graphics, with `collect-graphics` | 1 |
 
-A very long list of frames takes more. So does a list that is too large for one answer: if Figma refuses it for its size or does not answer in time, `collect` asks for each half instead. Frames and images already collected at the current file version are not requested again, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
+A very long list of frames takes more. So does a list that is too large for one answer: if Figma refuses it for its size or does not answer in time, `collect` asks for each half instead. Frames and images already collected at the current file version are not requested again, also when a run in between asked for other frames, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
 
 When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. All waits of one run together never pass 5 minutes, so a value above 300 changes nothing: the run stops, says so, and continues when you run the command again. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
 
@@ -181,6 +188,7 @@ When the limit is reached, `collect` stops and says when Figma allows the next r
 | Command | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
+| `collect-graphics` | every file is there | a graphic failed, or Figma's request limit was reached; what arrived is kept | bad input, no usable token, or no evidence in that directory |
 | `compile` | compiled; missing screens are on stderr, and `accountingViolations` in the output counts properties this version does not know | | bad input, or evidence from another file version than its manifest says |
 | `export-design` | spec written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
 | `export-copy` | written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
@@ -200,7 +208,7 @@ A property this version does not know, or cannot express, does not stop the expo
 
 **Before you start** lists what is not in the layer lines:
 
-- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. Export that node from Figma as SVG (select the layer, then *Export* in the right panel), or get all of them in one request from [Figma's images endpoint](https://developers.figma.com/docs/rest-api/file-endpoints/) with `format=svg`. The [skill](./skills/exact-spec/SKILL.md) has the command.
+- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG with one request. You can also export them in Figma: select the layer, then *Export* in the right panel.
 - **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded.
 - **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
 - **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
@@ -225,7 +233,7 @@ The spec then says `#FF8383 (primary/500)`. A list of names and values without i
 
 - The extract path is only as complete as the Figma data: states nobody drew, responsive intent and locale rules are not in the file. Settle them with a PRD or a person.
 - Some values are marked `⚠ not expressed` rather than solved: masks, the blend mode of a single fill, and gradients CSS cannot paint exactly.
-- The shapes of graphics and the bytes of image fills are not fetched; the spec says which to export.
+- The shapes of graphics and the bytes of image fills are not in the spec; it says which nodes to get. An image that fills a layer with other layers in it can only be rendered together with them, so ask for the original.
 - The color of an underline is not in Figma's REST data. The spec says so where it matters.
 - Rendered PNGs get a header check (signature, IHDR chunk, dimensions). Their pixels are not decoded.
 - The MCP fallback (`compile --input`) extracts a narrower style contract, has trimmed rather than verbatim copy, and has no collection-completeness proof.

@@ -134,6 +134,12 @@ exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-i
 exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
+spec 이 가리키는 아이콘과 일러스트를 spec 과 같은 버전의 SVG 로 받으려면 다음 명령을 씁니다. 그 버전으로 이미 받은 파일은 다시 요청하지 않습니다. 사진이면 `--format png` 를 붙입니다.
+
+```bash
+exact-spec collect-graphics --evidence "$OUT/evidence" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+```
+
 메시지 카탈로그와 대조할 문구만 JSON 이나 CSV 로 뽑으려면:
 
 ```bash
@@ -160,8 +166,9 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | 프레임 전부를 한꺼번에 | 1 |
 | 렌더 PNG(`--include-images` 를 줄 때) | 1 |
 | 파일 버전(토큰에 `file_metadata:read` 가 없을 때) | 1 |
+| 그래픽(`collect-graphics` 를 쓸 때) | 1 |
 
-프레임이 아주 많으면 더 듭니다. 응답 하나에 담기에 너무 클 때도 그렇습니다. Figma 가 크기 때문에 거부하거나 제때 답하지 않으면 `collect` 가 반으로 나눠 다시 요청합니다. 현재 파일 버전으로 이미 수집한 프레임과 이미지는 다시 요청하지 않고, 중간에 끊긴 실행은 멈춘 곳부터 이어집니다. 필요한 프레임은 `--node-ids` 하나에 모두 적으세요. 프레임마다 명령을 따로 실행하면 그 횟수만큼 듭니다.
+프레임이 아주 많으면 더 듭니다. 응답 하나에 담기에 너무 클 때도 그렇습니다. Figma 가 크기 때문에 거부하거나 제때 답하지 않으면 `collect` 가 반으로 나눠 다시 요청합니다. 현재 파일 버전으로 이미 수집한 프레임과 이미지는 그사이 다른 프레임을 수집했어도 다시 요청하지 않습니다. 중간에 끊긴 실행은 멈춘 곳부터 이어집니다. 필요한 프레임은 `--node-ids` 하나에 모두 적으세요. 프레임마다 명령을 따로 실행하면 그 횟수만큼 듭니다.
 
 한도에 닿으면 `collect` 는 멈추고 Figma 가 언제 다시 받아 주는지 알려 줍니다. 며칠 뒤일 수도 있습니다. 그때까지 수집한 것은 남아 있으니, 그 시간이 지난 뒤 같은 명령을 다시 실행하면 나머지만 요청합니다. 더 일찍 실행해도 소용없습니다. 60초까지는 기다렸다가 다시 시도하고, 이 값은 `--max-wait` 로 바꿉니다. 실행 한 번에 기다리는 시간은 모두 합해 5분을 넘지 않으므로 300보다 큰 값은 효과가 없습니다. 5분을 넘기게 되면 그 사실을 알리고 멈추며, 같은 명령을 다시 실행하면 이어집니다. 한도는 Figma 가 언제든 바꿀 수 있으니 [Figma 의 안내](https://developers.figma.com/docs/rest-api/rate-limits/)를 확인하세요.
 
@@ -181,6 +188,7 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | 명령 | `0` | `2` | `1` |
 |---|---|---|---|
 | `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, Figma 요청 한도에 닿음, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부, 또는 아무것도 쓰기 전에 한도에 닿아 멈춤(이전 증거는 그대로) |
+| `collect-graphics` | 요청한 파일이 모두 있음 | 받지 못한 그래픽이 있거나 Figma 요청 한도에 닿음. 받은 것은 남음 | 입력 오류, 쓸 수 있는 토큰 없음, 그 디렉터리에 증거가 없음 |
 | `compile` | 컴파일됨. 빠진 화면은 stderr, 출력의 `accountingViolations` 는 이 버전이 모르는 속성의 수 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
 | `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
 | `export-copy` | 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
@@ -200,7 +208,7 @@ exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-
 
 **Before you start** 에는 레이어 줄에 없는 것이 모여 있습니다.
 
-- **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없으니 그 노드를 Figma 에서 SVG 로 내보내세요(레이어를 고르고 오른쪽 패널의 *Export*). [Figma 의 images 엔드포인트](https://developers.figma.com/docs/rest-api/file-endpoints/)에 `format=svg` 를 주면 요청 한 번으로 전부 받을 수 있습니다. 명령은 [스킬](./skills/exact-spec/SKILL.md)에 있습니다.
+- **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없습니다. `collect-graphics` 가 요청 한 번으로 전부 SVG 로 받습니다. Figma 에서 직접 내보내도 됩니다(레이어를 고르고 오른쪽 패널의 *Export*).
 - **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다.
 - **⚠ Properties unknown to this version.** Figma 가 이 버전이 전혀 모르는 속성을 돌려줬습니다. 레이어에 원본 JSON 을 200자까지 적습니다. 그림을 바꿀 수도, 아닐 수도 있습니다.
 - **⚠ Layers with a value this version cannot express.** 마스크나 채움 하나에만 걸린 blend mode 같은 값입니다. 레이어에 `⚠ not expressed:` 와 Figma 의 값을 적습니다. 하나하나 어떻게 할지 정하세요. 정하기 전에는 spec 이 완결된 것이 아닙니다.
@@ -225,7 +233,7 @@ Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Ent
 
 - 추출은 Figma 데이터만큼만 완전합니다. 안 그린 상태, 반응형 의도, 로케일 규칙은 파일에 없으니 PRD 나 사람이 정해야 합니다.
 - 일부 값은 `⚠ not expressed` 로 표시할 뿐 풀지 못합니다(마스크, 채움 하나에만 걸린 blend mode, CSS 로 똑같이 칠할 수 없는 그라디언트).
-- 그래픽의 모양과 이미지 채움의 바이트는 받지 않습니다. 무엇을 내보내야 하는지는 spec 에 적힙니다.
+- 그래픽의 모양과 이미지 채움의 원본은 spec 에 없고, 받아야 할 노드가 적힙니다. 안에 다른 레이어가 있는 레이어의 이미지 채움은 그 레이어들과 함께 렌더되므로 원본을 따로 받아야 합니다.
 - 밑줄의 색은 Figma REST 데이터에 없습니다. 밑줄이 있는 곳에 그 사실을 적습니다.
 - 렌더 PNG 는 헤더(시그니처, IHDR 청크, 크기)만 검사합니다. 픽셀은 읽지 않습니다.
 - MCP 폴백(`compile --input`)은 스타일 계약이 좁고, 문구가 원문 그대로가 아니라 앞뒤 공백을 잘라낸 것이며, 수집 완전성 증명이 없습니다.

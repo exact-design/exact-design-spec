@@ -10,6 +10,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
+# The largest stored Figma answer the compiler reads, and so the collector keeps.
+MAX_RAW_RESPONSE_BYTES = 64 * 1024 * 1024
+
+
 def read_json(path: Path) -> Any:
     with path.open("r", encoding="utf-8") as file:
         return json.load(file)

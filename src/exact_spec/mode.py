@@ -37,7 +37,7 @@ MODE_FILE_NAME = "mode.json"
 # Commands that only read Figma and write documents. They never look at an
 # implementation, so they are safe to run without any agreement to be gated.
 EXTRACT_COMMANDS = frozenset(
-    {"collect", "compile", "export-design", "export-copy", "mode"}
+    {"collect", "collect-graphics", "compile", "export-design", "export-copy", "mode"}
 )
 
 
@@ -131,7 +131,7 @@ def locked_message(command: str) -> str:
     return (
         f"'{command}' is a verification command and verification mode is "
         "locked (the harness ships in extract mode: collect, compile, "
-        "export-design, export-copy). Unlock it on purpose with\n"
+        "export-design, collect-graphics, export-copy). Unlock it on purpose with\n"
         "  exact-spec mode --set verify        # this directory tree, "
         "writes .exact-spec/mode.json\n"
         f"or  {MODE_ENV}=verify                      # this process only"

@@ -15,6 +15,7 @@ from .collector import DEFAULT_MAX_WAIT_SECONDS, CollectOptions, FigmaCollector
 from .compiler import CompileOptions, DesignCompiler
 from .copy_export import export_copy
 from .design_export import FORMATS, export_design
+from .graphics import GraphicsCollector
 from .mode import (
     MODES,
     clear_mode,
@@ -50,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Exact Spec for Figma: collect Figma REST evidence pinned to one "
             "file version, compile it with per-property accounting, and "
             "export an implementation spec (collect, compile, export-design, "
-            "export-copy). Verify-mode commands are experimental and locked."
+            "collect-graphics, export-copy). Verify-mode commands are experimental and locked."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -122,6 +123,26 @@ def build_parser() -> argparse.ArgumentParser:
             "more, the run stops and says when to try again. One run never "
             "waits more than 300 seconds in total."
         ),
+    )
+
+    graphics_parser = commands.add_parser(
+        "collect-graphics",
+        help="Download the graphics a spec names, at the version it was made from.",
+    )
+    graphics_parser.add_argument(
+        "--evidence", type=Path, required=True,
+        help="The directory `collect` wrote; it says which file and version to ask for.",
+    )
+    graphics_parser.add_argument("--node-ids", required=True)
+    graphics_parser.add_argument("--output", type=Path, required=True)
+    graphics_parser.add_argument("--format", choices=("svg", "png"), default="svg")
+    graphics_parser.add_argument(
+        "--scale", type=float, default=2, help="Size of a PNG, 0.01 to 4 (default: 2)."
+    )
+    graphics_parser.add_argument("--token-file", type=Path)
+    graphics_parser.add_argument(
+        "--max-wait", type=_wait_seconds, default=DEFAULT_MAX_WAIT_SECONDS,
+        metavar="SECONDS", help="As for collect.",
     )
 
     validate_parser = commands.add_parser(
@@ -408,6 +429,22 @@ def _run(argv: list[str] | None = None) -> int:
             ]
         print(json.dumps(payload, ensure_ascii=False))
         return 0 if manifest["complete"] and images_ok else 2
+
+    if args.command == "collect-graphics":
+        result = GraphicsCollector(
+            args.evidence,
+            CollectOptions(
+                file_key="",
+                output_dir=args.output,
+                node_ids=args.node_ids.split(","),
+                token_file=args.token_file,
+                max_wait_seconds=args.max_wait,
+            ),
+            format=args.format,
+            scale=args.scale,
+        ).collect()
+        print(json.dumps(result, ensure_ascii=False))
+        return 2 if result["failures"] else 0
 
     if args.command == "validate":
         from .validators import GateValidator, ValidateOptions

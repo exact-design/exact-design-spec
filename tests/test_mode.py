@@ -105,7 +105,7 @@ class ResolveModeTest(unittest.TestCase):
     def test_extract_commands_are_exactly_the_read_only_ones(self) -> None:
         self.assertEqual(
             mode_module.EXTRACT_COMMANDS,
-            {"collect", "compile", "export-design", "export-copy", "mode"},
+            {"collect", "collect-graphics", "compile", "export-design", "export-copy", "mode"},
         )
         for argv in LOCKED_COMMANDS:
             self.assertTrue(mode_module.is_locked(argv[0], "extract"), argv[0])

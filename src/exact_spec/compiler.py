@@ -41,6 +41,7 @@ from .spec_properties import (
 )
 from .spec_tree import spec_source
 from .util import (
+    MAX_RAW_RESPONSE_BYTES,
     check_png_header,
     ensure_gitignore_all,
     normalize_number,
@@ -84,7 +85,6 @@ OPENING_TAG_PATTERN = re.compile(
 )
 CLASS_NAME_PATTERN = re.compile(r'className="([^"]*)"')
 COPY_ATTRIBUTES = ("placeholder", "alt", "aria-label", "title", "value")
-MAX_RAW_RESPONSE_BYTES = 64 * 1024 * 1024
 MAX_SCREENSHOT_BASE64_CHARS = 32 * 1024 * 1024
 
 # Canonical (Figma REST) node properties this compiler reads to build the IR.
@@ -1278,7 +1278,12 @@ class CanonicalMapper:
                     f"Canonical node evidence exceeds size limit: {entry['path']}"
                 )
             digest = hashlib.sha256(body).hexdigest()
-            if entry.get("sha256") and entry["sha256"] != digest:
+            if not entry.get("sha256"):
+                raise ValueError(
+                    f"Collection manifest has no sha256 for {entry['path']}; "
+                    "collect it again"
+                )
+            if entry["sha256"] != digest:
                 raise ValueError(
                     "Canonical node evidence changed since collection: "
                     f"{entry['path']}"
@@ -1354,7 +1359,7 @@ class CanonicalMapper:
             return {"path": image_entry["path"], "valid": False, "reason": "file missing"}
         body = path.read_bytes()
         digest = hashlib.sha256(body).hexdigest()
-        if image_entry.get("sha256") and image_entry["sha256"] != digest:
+        if image_entry.get("sha256") != digest:
             return {
                 "path": image_entry["path"],
                 "valid": False,
