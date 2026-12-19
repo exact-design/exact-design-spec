@@ -17,36 +17,69 @@
   `.figma-lossless/` → `.exact-spec/`, **캐시** `~/.cache/figma-lossless` → `~/.cache/exact-spec`.
   Figma 자격증명 이름(`~/.figma-token`, `FIGMA_TOKEN`)은 그대로입니다. 호환 shim 은 없습니다.
 - **강제 훅을 모두 제거했습니다**(`hooks/` 와 훅 테스트, 매니페스트·문서·스킬의 훅 언급). 세션 종료 차단,
-  게이트 허용치 편집 승인 요구, `harness_hook.py pause/reset/scope` 가 사라집니다. 내부 A/B 실험에서 강제가
-  비용을 대략 두 배로 늘렸는데도 일반 리뷰가 놓치던 제품 결함을 더 잡아내지는 못했기 때문입니다. 구현은 태그
-  `v0.7.1` 에 남아 있습니다.
+  게이트 허용치 편집 승인 요구, `harness_hook.py pause/reset/scope` 가 사라집니다. 이 도구에서 이점이 확인되지
+  않은 채 마찰과 설정 단계만 늘렸기 때문입니다. 구현은 태그 `v0.7.1` 에 남아 있습니다.
 - **검증 모드는 잠긴 실험 기능입니다.** 모드 잠금(`mode.py`)·`validate`·캡처 어댑터·`propose-*` 는 그대로이고
   문서에 "experimental" 로 표시했습니다. 훅이 없으므로 `mode --set verify` 는 더 이상 훅을 켜지 않습니다.
 - **Pillow 는 선택 의존성입니다.** 추출 경로는 표준 라이브러리만 씁니다. 검증 모드용 `verify` extra
   (`pip install "exact-spec[verify] @ git+https://github.com/joonseong11/exact-spec"`)로 옮겼습니다.
   플러그인 런처(`run_harness.py`)는 검증 명령에서만 격리 가상환경을 만들고, 추출 명령은 일반 `python3` 로 돕니다.
-- **`export-design` 은 회계 위반이 있으면 `exit 2` 로 거부합니다.** 위반을 spec 에 나열하고 내보내려면
-  `--allow-incomplete` 를 줍니다(수정 A).
+- **`export-design`·`export-copy` 는 빠진 것이 있으면 `exit 2` 로 거부합니다.** 요청한 화면이 수집되지 않았거나
+  번들에 화면이 없을 때이고, `export-design` 은 선택한 화면에 회계 위반이 있을 때도 거부합니다. 빠진 것을 적고
+  내보내려면 두 명령 모두 `--allow-incomplete` 를 줍니다.
+- **`copy.json`·CSV 의 `value` 는 Figma 원문 그대로입니다.** 앞뒤 공백과 줄바꿈을 더 이상 다듬지 않습니다. 숨은
+  레이어의 문구도 들어가고, 항목마다 `visible` 필드(CSV 는 마지막 열)가 붙습니다. 검증 모드는 지금까지처럼
+  다듬은 값을 따로 씁니다.
+- **`compile --rest-input` 만 주면 같은 디렉터리의 MCP 캡처를 읽지 않습니다.** 함께 컴파일하려면 `--input` 을 줍니다.
 - 저장소 주소는 `https://github.com/joonseong11/exact-spec` 입니다(이전 주소는 GitHub 가 리다이렉트합니다).
 
-### 수정
+### 수정 — 스펙에서 조용히 빠지던 것
 
-- **A. spec.md 가 컴파일하지 못한 값을 조용히 빼던 문제.** `propertyAccounting.unsupported` 에 기록되던
-  알려졌지만 표현하지 못한 값(`GRADIENT_RADIAL` fill, `blendMode` 등)을 노드마다 `⚠ Not compiled` 줄로
-  표시하고, 문서 머리에 Fidelity 요약(Compiled / Not compiled / Preserved opaque / Accounting violations 개수)을
-  넣었습니다. 내려받지 않은 이미지 fill 도 같은 방식으로 표시합니다. JSON 내보내기에도 `fidelity` 가 들어갑니다.
-- **B. 생성된 증거가 실수로 커밋되던 문제.** `collect` 는 출력 디렉터리에, `compile` 은 번들 디렉터리에 `*` 만 적은
-  `.gitignore` 를 씁니다. 이미 있는 `.gitignore` 는 덮어쓰지 않습니다.
-- **C. README 빠른 시작이 zsh 에서 실패하던 문제.** `H="python3 -m …"; $H collect …` 는 zsh 가 단어 분리를 하지
-  않아 `command not found` 였습니다. 모든 문서에서 변수 확장에 기대는 예시를 없앴습니다.
-- **D. 응답 버전 미검증.** `collect` 가 요청에는 `version` 을 고정했지만 nodes 응답의 최상위 `version` 은 비교하지
-  않았습니다. 이제 다르면 그 노드를 실패로 처리하고(수집 불완전, exit 2), 응답에 필드가 없으면 실패가 아니라
-  manifest 에 알 수 없음(`responseVersion: null`, `versionUnconfirmedNodeIds`)으로 기록합니다.
-- **E. 추출 경로의 제3자 의존성.** `compiler.py` 가 스크린샷 크기를 읽으려고 Pillow 를 import 했습니다. 표준
-  라이브러리 PNG IHDR 리더로 바꿨고(2천5백만 픽셀 초과는 경고, 두 배 초과는 거부 — 기존 보호와 같은 기준),
-  Pillow 가 없는 프로세스에서 `compile` → `export-design` → `export-copy` 가 도는지 테스트합니다.
-- **F. 버전.** `exact_spec.__version__` 이 `0.1.0` 이었습니다. 모든 버전 선언을 `1.0.0` 으로 맞췄고,
-  `AGENTS.md`·`scripts/check-version.sh`·CI 버전 검사(PR #7)를 들여와 `__version__` 도 검사합니다.
+- **컴파일하지 못한 값.** 알려졌지만 표현하지 못한 값(`GRADIENT_RADIAL` fill, `blendMode` 등)을 노드마다
+  `⚠ Not compiled` 줄로 표시하고, 문서 머리에 Fidelity 요약을 넣었습니다. 내려받지 않은 이미지 fill 도 같은
+  방식입니다. JSON 내보내기에는 `fidelity` 가 들어갑니다. 채움을 하나도 컴파일하지 못한 노드에 투명 배경색을
+  적던 것도 없앴습니다.
+- **화면을 바꾸는데 메타데이터와 함께 묶이던 속성.** 회전·변형, 클리핑, 테두리 위치와 점선, 오토 레이아웃 정렬과
+  크기 방식, 여러 겹 채움의 순서, 이미지 채움 방식, 문단 설정 등은 기본값이 아니면 노드의 "also set in Figma"
+  아래에 값으로 적습니다. 벡터 외곽선, 마스크, 그리드 레이아웃처럼 값으로 옮길 수 없는 것은 `⚠ Not compiled`
+  입니다. 한 텍스트 안에서 글자마다 다른 스타일(`styleOverrideTable`)은 범위별로 적습니다. 식별자·프로토타입 연결
+  같은 메타데이터는 증거에만 남습니다.
+- **수집하지 못한 화면.** `compile` 이 빠진 화면과 사유를 번들 manifest 의 `collection` 에 남기고 stderr 로 알립니다.
+  `--allow-incomplete` 로 내보내면 spec.md 는 머리에, `export-copy` 는 stderr 와 요약에 적습니다.
+- **`--screens` 로 고르지 않은 화면.** spec.md 와 stderr 가 전체 중 몇 개를 다루는지 적고, 고르지 않은 화면 가운데
+  수집되지 않았거나 회계 위반이 있는 것을 이름으로 알립니다.
+- **`--exclude` 의 집계 불일치.** 본문·개수·JSON 이 같은 노드 집합을 씁니다. 회계 위반은 제외한 레이어에 있거나 MCP
+  화면이 섞여 있어도 목록에서 사라지지 않습니다. 어떤 레이어와도 맞지 않는 이름은 알려 줍니다.
+- **이름을 모르는 변수와 읽지 못한 텍스트.** 변수 id 를 노드에 적고, 둘 다 Fidelity 에 셉니다.
+- **눈에 보이지 않는 글자.** spec.md 의 문구는 JSON 문자열이라 앞뒤 공백, 줄바꿈, 줄바꿈 없는 공백이 구별됩니다.
+  숨은 레이어의 스타일은 `--all-properties` 와 JSON 에 나옵니다.
+
+### 수정 — 증거의 정확성
+
+- **다른 파일의 증거 재사용.** `collect` 는 `fileKey` 와 `fileVersion` 이 모두 같을 때만 이전 증거를 재사용하고, 직전
+  실행이 통과시킨 노드만 씁니다. 파일이나 버전이 바뀌면 이전 실행이 남긴 파일을 지웁니다.
+- **응답 버전 확인.** nodes 응답의 `version` 이 고정한 버전과 다르면 그 노드는 실패입니다(`exit 2`). images 응답은
+  필드가 있을 때만 비교합니다. 필드가 없는 노드는 실패가 아니라 `versionUnconfirmedNodeIds` 에 기록합니다.
+  `compile` 도 노드 파일마다 다시 대조해 다르면 실패합니다(`exit 1`).
+- **PNG 검사.** REST 렌더와 MCP 스크린샷이 같은 헤더 검사(시그니처, 13바이트 IHDR, 양수 크기, 픽셀 수 상한)를 씁니다.
+  픽셀을 읽지는 않으므로 "헤더 확인" 까지만 보장합니다.
+
+### 수정 — 안전
+
+- **출력 경로.** `collect`·`compile`·내보내기가 쓰는 모든 경로를 확인합니다. 출력 디렉터리 밖을 가리키는 심볼릭 링크가
+  있으면 아무것도 쓰기 전에 거부합니다.
+- **토큰.** 토큰 파일 오류가 파일 내용을 인용하지 않습니다. 응답 본문에 토큰이 들어 있으면 디스크에 쓰지 않습니다.
+  여러 서비스가 함께 쓰는 `.env` 에서는 Figma 줄만 쓰고, 그런 줄이 없으면 거부합니다.
+- **생성된 증거의 커밋 방지.** `collect` 와 `compile` 이 출력 디렉터리에 `*` 만 적은 `.gitignore` 를 씁니다. 이미 있으면
+  고치지 않고, 저장소 루트에는 쓰지 않습니다. 그래서 출력이 무시되지 않으면 stderr 로 경고합니다.
+
+### 수정 — 실행 환경
+
+- **추출 경로의 제3자 의존성.** 스크린샷 크기를 읽으려고 쓰던 Pillow 를 표준 라이브러리로 바꿨습니다.
+- **복사해도 실행되지 않던 예시.** 문서의 셸 예시를 zsh 와 bash 에 그대로 붙일 수 있게 고치고 테스트로 고정했습니다.
+  스킬은 `CLAUDE_PLUGIN_ROOT` 가 없는 환경(Codex 등)에서도 실행 파일을 찾습니다.
+- **버전.** `exact_spec.__version__` 이 `0.1.0` 이었습니다. 모든 버전 선언을 `1.0.0` 으로 맞추고
+  `scripts/check-version.sh`·CI 가 검사합니다. `vendor-assets` 의 User-Agent 도 이 값을 씁니다.
 
 ### 문서
 
@@ -63,10 +96,9 @@
   형식이었는데, Codex 의 훅 스키마에는 `args` 필드가 없어 인자 없는 `python3` 가 실행되고 stdin 의 JSON
   페이로드를 스크립트로 읽다 SyntaxError 로 끝났다(SessionStart·UserPromptSubmit·PreToolUse·PostToolUse·Stop
   전부). 한 줄 명령 문자열 `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/harness_hook.py" <Event>` 로 바꿨다 —
-  Claude Code 도 같은 형식을 쓰고, 두 도구 모두 `${CLAUDE_PLUGIN_ROOT}` 를 치환한다(Codex 0.154 에서 실측).
+  Claude Code 도 같은 형식을 쓰고, 두 도구 모두 `${CLAUDE_PLUGIN_ROOT}` 를 치환한다.
 - **`isFixed`·STAR `count`/`starInnerScale` 를 preserved-opaque 로 분류.** Figma REST 가 legacy `isFixed` 와
-  별 모양 기하를 돌려주는데 어느 목록에도 없어 122프레임 수집에서 회계 위반 114건이 났다. 시각 계약이 없는
-  속성이라 opaque 로 둔다.
+  별 모양 기하를 돌려주는데 어느 목록에도 없어 회계 위반이 났다. 게이트 계약이 없는 속성이라 opaque 로 둔다.
 
 ### 추가
 
@@ -135,10 +167,9 @@
 - README의 첫 동선을 **추출**(`collect` → `compile` → `export-design`)에서 끝나도록 바꿨습니다.
   Figma 토큰만 있으면 브라우저 캡처나 계약 작성 없이 사양 문서까지 도달합니다.
   `validate`와 게이트 12개는 "더 나아가려면"으로 옮겼습니다. 기능은 그대로입니다.
-- 실제 제품에서 뽑았던 예제를 일반 로그인 화면 예제(`examples/sign-in/`)로 교체했습니다.
+- 예제를 일반 로그인 화면(`examples/sign-in/`)으로 바꿨습니다.
 - **[게이트 설계 근거](./docs/gate-design-rationale.md)** 를 새로 실었습니다. 게이트 판정이 왜 이
-  모양인지, 독립 반증 리뷰가 이미 커밋된 설계를 세 번 뒤집은 기록, 그리고 어떤 "개선"이 실제로는
-  후퇴인지를 담았습니다.
+  모양인지, 그리고 어떤 "개선"이 실제로는 후퇴인지를 담았습니다.
 
 ### 테스트
 
@@ -184,13 +215,12 @@
 
 - 가시성 정보가 없는 과거 캡처를 "숨겨진 슬롯"으로 단정하던 문제. 이제 `slot-visibility-unknown`
   (승인 불가)으로 구분해 보고하고, 값 판정은 그와 무관하게 계속 실행합니다.
-- 테스트 픽스처에 실제 이메일 주소가 들어가 있던 것을 합성 주소로 교체했습니다.
+- 테스트 픽스처의 이메일을 합성 주소로 바꿨습니다.
 
 ### 호환성
 
-- **계약을 주지 않으면 동작이 바뀌지 않습니다.** 기존 번들로 검증하면 이전과 같은 결과가 나옵니다
-  (실측: 파일럿 번들의 승인 편차 1,690건 동일). 다만 실행당 1회 `data-contract-absent` 경고가
-  남습니다.
+- **계약을 주지 않으면 동작이 바뀌지 않습니다.** 기존 번들로 검증하면 이전과 같은 결과가 나옵니다.
+  다만 실행당 1회 `data-contract-absent` 경고가 남습니다.
 - 캡처 계획에 `routeKind`가 없으면 `"fixture"`로 동작합니다.
 - 게이트가 11개에서 **12개**로 늘었습니다. 게이트 수를 세는 자동화가 있다면 갱신이 필요합니다.
 
@@ -207,7 +237,7 @@
 - 승인 편차를 denylist에서 **allowlist**로 바꿨습니다. denylist였을 때는 "아직 검증하지 않음"
   종류가 설정 세 줄로 통과됐습니다.
 - `copy`·`style` 게이트가 폼 컨트롤(`value`/`placeholder`/`::placeholder`)을 읽습니다.
-- 캡처 성능 개선(61화면 10분+ → 46초).
+- 캡처 성능 개선.
 
 ## [0.3.0] — 2026-08-05
 
