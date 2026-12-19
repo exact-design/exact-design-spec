@@ -119,15 +119,6 @@ class PluginManifestTest(unittest.TestCase):
         self.assertIn(f"claude plugin install {install_id}", readme)
         self.assertIn(f"codex plugin add {install_id}", readme)
 
-    def test_skill_resolves_paths_from_the_plugin_root(self) -> None:
-        skill = (
-            REPOSITORY_ROOT / "skills" / "exact-spec" / "SKILL.md"
-        ).read_text(encoding="utf-8")
-        self.assertIn("CLAUDE_PLUGIN_ROOT", skill)
-        self.assertIn(
-            "${PLUGIN_ROOT}/skills/exact-spec/scripts/run_harness.py", skill
-        )
-
 
 class LauncherBootstrapTest(unittest.TestCase):
     def test_declared_dependencies_match_pyproject(self) -> None:

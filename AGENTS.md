@@ -42,9 +42,12 @@ Do these in order. Do not start the next version until the last step is done for
 6. Tag the commit that set the version, and push the tag:
 
    ```bash
+   VERSION="1.0.1"
+   RELEASE_COMMIT="abc1234"
+   SUMMARY="one-line summary"
    git fetch origin
-   git tag -a vX.Y.Z <release-commit> -m "vX.Y.Z — <one-line summary>"
-   git push origin vX.Y.Z
+   git tag -a "v$VERSION" "$RELEASE_COMMIT" -m "v$VERSION — $SUMMARY"
+   git push origin "v$VERSION"
    ```
 
    The tagged commit must be reachable from `origin/main`. Check with `git merge-base --is-ancestor vX.Y.Z origin/main`.
@@ -61,7 +64,7 @@ A tag says the code is in `main` and passed CI. It does not say any installed co
 - Keep the existing format: Korean text, headings `## [X.Y.Z] — YYYY-MM-DD` (em dash), newest first, subsections such as `### 수정`, `### 추가`, `### 변경`, `### 문서`.
 - The date in a heading is the date the version was released (the day its pull request was merged and tagged).
 - `## [Unreleased]` is allowed only as the topmost section, while its branch is still open. `scripts/check-version.sh` skips it on feature branches and pull requests and rejects it on `main` and on a tag. It also requires the topmost release heading to have the full `## [X.Y.Z] — YYYY-MM-DD` form. Replace it with the version and date in the final commit, before merging.
-- Never edit the section of a version that is already tagged, except to correct a factual error.
+- Never edit the section of a version that is already tagged, except to correct a factual error or to remove details of a private project.
 - Docs, tests and CI-only changes do not get a section.
 
 ## Known gaps in history
