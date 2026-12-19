@@ -1712,8 +1712,12 @@ def _painted(node: Node) -> list[Node]:
 def _is_screen(node: Node) -> bool:
     """Whether a layer is a frame of the canvas, and not just an icon on it."""
 
+    if node.type in ("SECTION", "CANVAS"):
+        return True
     on_canvas = node.parent is None or node.parent.type in ("SECTION", "CANVAS")
-    return on_canvas and max(node.rect[2] or 0, node.rect[3] or 0) > ICON_SIDE
+    size = node.rect[2:]
+    # A group or a component on the canvas is a thing for a screen, not a screen.
+    return on_canvas and node.type == "FRAME" and (None in size or max(size) > ICON_SIDE)
 
 
 def _touches(node: Node, drawing: list[Node]) -> bool:

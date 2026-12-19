@@ -1436,12 +1436,11 @@ class FigmaCollector:
             return None, str(error)
         if response.status >= 400:
             return None, f"HTTP {response.status}"
-        problem = (
-            _TOKEN_IN_BODY
-            if _holds_token(response.body, self._token)
-            else self._image_problem(response.body)
-        )
+        problem = self._body_problem(response.body)
         return (None, problem) if problem is not None else (response.body, None)
+
+    def _body_problem(self, body: bytes) -> str | None:
+        return _TOKEN_IN_BODY if _holds_token(body, self._token) else self._image_problem(body)
 
     def _image_problem(self, body: bytes) -> str | None:
         return _validate_image_payload(body)

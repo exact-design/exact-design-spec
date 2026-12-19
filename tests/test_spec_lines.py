@@ -575,6 +575,12 @@ class GraphicTest(LineTestCase):
             }],
         }
         self.assertNotIn("export `5:2`", self.spec(section))
+        # A page has no box, so nothing on it has a place or a size.
+        self.assertNotIn(
+            "export `5:2`", self.spec(section, type="CANVAS", absoluteBoundingBox=None)
+        )
+        # A group asked for by itself is the drawing, with its mask.
+        self.assertIn("export `1:1`", self.spec(cutter, strokes[0], type="GROUP"))
 
         def art(*extra: dict[str, Any]) -> dict[str, Any]:
             return {

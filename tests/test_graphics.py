@@ -109,6 +109,7 @@ class GraphicsTest(CollectCase):
             b"<html><svg></svg></html>", b"", PNG, b"<svg>", b"<svg><g></svg>",
             b'<!DOCTYPE svg [<!ENTITY a "b">]><svg>&a;</svg>',
             f"<svg>{TOKEN}</svg>".encode(), f"<svg>{hidden}</svg>".encode(),
+            f"<svg>{TOKEN}</svg>".encode("utf-16"), f"<svg>{TOKEN}</svg>".encode("utf-16-le"),
         ):
             with self.subTest(body=body[:12]):
                 result = self.graphics(drawing(body=body), "5:01")
@@ -138,7 +139,7 @@ class GraphicsTest(CollectCase):
         self.target.mkdir()
         mine = {
             "5-01.svg": "drawn by hand", "5-01.svg.1.kept": "older", ".5-01.svg.new": "waiting",
-            GRAPHICS_MANIFEST: '{"mine": true}', f"{GRAPHICS_MANIFEST}.new": "waiting too",
+            GRAPHICS_MANIFEST: '{"owner": "me", "files": {}}', f"{GRAPHICS_MANIFEST}.new": "waiting too",
         }
         for name, text in mine.items():
             (self.target / name).write_text(text, encoding="utf-8")
@@ -157,9 +158,14 @@ class GraphicsTest(CollectCase):
         figma = drawing()
         self.assertEqual(self.graphics(figma, "5:01")["fileVersion"], "7")
         self.assertIn("version=7", figma.urls[0])
-        self.bundle = self.output
-        with self.assertRaisesRegex(CollectorError, "not a bundle"):
-            self.graphics(drawing(), "5:01")
+        # Compiled again from something else, the old file is still in there.
+        path = self.bundle / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        del manifest["propertyAccounting"]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        for self.bundle in (self.bundle, self.output):
+            with self.assertRaisesRegex(CollectorError, "not a bundle"):
+                self.graphics(drawing(), "5:01")
 
     def test_one_run_at_a_time(self) -> None:
         def answer(kind, ids):

@@ -40,8 +40,8 @@ GRAPHICS_MANIFEST = ".exact-spec-graphics.json"
 def _svg_problem(body: bytes) -> str | None:
     if len(body) > MAX_IMAGE_BYTES:
         return "the SVG exceeds the configured byte limit"
-    if b"<!ENTITY" in body:
-        return "the SVG defines entities, which Figma does not do"
+    if b"<!ENTITY" in body or b"\0" in body:
+        return "the SVG defines entities or is not UTF-8, which Figma does not do"
     try:
         root = ElementTree.fromstring(body)
     except (ElementTree.ParseError, LookupError, ValueError) as error:
@@ -59,9 +59,13 @@ class GraphicsCollector(FigmaCollector):
     def __init__(
         self, bundle: Path, options: CollectOptions, *, format: str = "svg", scale: float = 2
     ):
-        accounting = bundle / "property-accounting.json"
-        source = read_json(accounting).get("restCollection") if accounting.is_file() else None
-        source = source if isinstance(source, dict) else {}
+        source: dict[str, Any] = {}
+        try:
+            # A file the manifest does not name is left from an earlier compile.
+            accounting = read_json(bundle / "manifest.json")["propertyAccounting"]
+            source = read_json(bundle / accounting["path"])["restCollection"] or {}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         file_key, version = source.get("fileKey"), source.get("fileVersion")
         if not file_key or not version:
             raise CollectorError(
@@ -141,10 +145,14 @@ class GraphicsCollector(FigmaCollector):
 
     def _is_current(self, node_id: str, files: dict[str, dict[str, Any]]) -> bool:
         entry, path = files.get(self._name(node_id), {}), self.output_dir / self._name(node_id)
+        if not path.is_file() or any(
+            entry.get(key) != value for key, value in self._source(node_id).items()
+        ):
+            return False
+        body = path.read_bytes()
         return (
-            all(entry.get(key) == value for key, value in self._source(node_id).items())
-            and path.is_file()
-            and hashlib.sha256(path.read_bytes()).hexdigest() == entry.get("sha256")
+            hashlib.sha256(body).hexdigest() == entry.get("sha256")
+            and self._body_problem(body) is None
         )
 
     def _recorded_graphics(self) -> dict[str, dict[str, Any]]:
@@ -152,8 +160,9 @@ class GraphicsCollector(FigmaCollector):
         if not os.path.lexists(path):
             return {}
         try:
-            files = read_json(path)["files"]
-            if all(isinstance(entry, dict) for entry in files.values()):
+            manifest = read_json(path)
+            files = manifest["files"]
+            if list(manifest) == ["files"] and all(entry["sha256"] for entry in files.values()):
                 return files
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass

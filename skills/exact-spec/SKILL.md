@@ -87,7 +87,7 @@ Read the whole spec, starting with the explanation of its words and `Before you 
 
 Text is a JSON string: `\n` is a line break, and spaces inside the quotes belong to the text. If you need to point at a layer in Figma, add `--node-ids` to the export.
 
-4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise name all the ids in one command, because each run costs at least one limited request:
+4. **Get the graphics.** `Before you start` lists the node ids. Use an icon the project already has only if it is the same drawing. Otherwise name all the ids in one command, because Figma limits these requests too:
 
 ```bash
 python3 "$HARNESS" collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
