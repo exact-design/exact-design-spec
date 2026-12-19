@@ -519,6 +519,8 @@ class GraphicTest(LineTestCase):
             "relativeTransform": [[0.7071068, 0.7071068, 24.0], [-0.7071068, 0.7071068, 14.0]],
         }
         self.assertIn("rotation -45deg of a 8×0 box", self.line(slanted))
+        # Where the dashes start depends on which way it was turned.
+        self.assertIn("rotation", self.line({**rule, "strokeDashes": [4.0, 2.0]}))
 
     def test_one_component_used_twice_is_exported_once(self) -> None:
         def star(number: int, color: dict[str, Any]) -> dict[str, Any]:

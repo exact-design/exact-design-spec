@@ -1680,10 +1680,11 @@ def _is_straight_line(node: Node) -> bool:
 
 
 def _looks_unturned(node: Node) -> bool:
-    """A line of one color that stands or lies: its upright box says all of it."""
+    """An unbroken line of one color that stands or lies: its upright box says all of it."""
 
     return (
         not node.matrix
+        and not node.source.get("strokeDashes")
         and None not in node.rect
         and min(node.rect[2:]) <= 0.01  # type: ignore[type-var]
         and all(paint.get("type") == "SOLID" for _, paint in _paints(node.source, "strokes"))
