@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 import struct
 import tempfile
 import unittest
@@ -67,9 +68,16 @@ def file_body(version: str, name: str = "Demo File") -> bytes:
     return json.dumps({"version": version, "name": name}).encode("utf-8")
 
 
-def node_body(node_id: str) -> bytes:
+def node_body(node_ids: str) -> bytes:
+    """What Figma answers for the comma-separated `ids` of a nodes request."""
+
     return json.dumps(
-        {"nodes": {node_id: {"document": {"id": node_id, "type": "FRAME"}}}}
+        {
+            "nodes": {
+                node_id: {"document": {"id": node_id, "type": "FRAME"}}
+                for node_id in node_ids.split(",")
+            }
+        }
     ).encode("utf-8")
 
 
@@ -127,7 +135,7 @@ class CollectorImagesTest(unittest.TestCase):
             if parsed.path.endswith("/nodes"):
                 params = parse_qs(parsed.query)
                 return HTTPResponse(200, {}, node_body(params["ids"][0]))
-            self.assertEqual(parsed.path, "/v1/files/ABC123")
+            self.assertIn(parsed.path, ("/v1/files/ABC123/meta", "/v1/files/ABC123"))
             return HTTPResponse(200, {}, file_body(version="42"))
 
         transport = FakeTransport(handler)
@@ -214,7 +222,9 @@ class CollectorImagesTest(unittest.TestCase):
         self.assertFalse((self.output / "rest" / "images" / "1-1.png").exists())
 
     def _collect_with(self, body: dict[str, Any], image: bytes = PNG_BYTES) -> dict[str, Any]:
-        """Collect 1:1 with `body` as the images mapping response."""
+        """Collect 1:1 afresh, with `body` as the images mapping response."""
+
+        shutil.rmtree(self.output, ignore_errors=True)
 
         def handler(url: str) -> HTTPResponse:
             parsed = urlsplit(url)

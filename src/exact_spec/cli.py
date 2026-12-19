@@ -11,7 +11,7 @@ from typing import Iterable
 
 from .assets import vendor_assets
 from .bundle import ExportRefused, describe_screen
-from .collector import CollectOptions, FigmaCollector
+from .collector import DEFAULT_MAX_WAIT_SECONDS, CollectOptions, FigmaCollector
 from .compiler import CompileOptions, DesignCompiler
 from .copy_export import export_copy
 from .design_export import FORMATS, export_design
@@ -34,6 +34,13 @@ from .slot_proposal import (
     DEFAULT_MAX_INVARIANCE_RATIO,
     propose_slots,
 )
+
+
+def _wait_seconds(value: str) -> float:
+    seconds = float(value)
+    if not 0 <= seconds < float("inf"):
+        raise argparse.ArgumentTypeError("must be a number of seconds, 0 or more")
+    return seconds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +110,16 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Also render each collected node via the Figma REST images "
             "endpoint and store the PNGs as reference-screenshot evidence."
+        ),
+    )
+    collect_parser.add_argument(
+        "--max-wait",
+        type=_wait_seconds,
+        default=DEFAULT_MAX_WAIT_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "Longest wait before a retry (default: 60). When Figma asks for "
+            "more, the run stops and says when to try again."
         ),
     )
 
@@ -364,6 +381,7 @@ def _run(argv: list[str] | None = None) -> int:
                 manifest_path=args.manifest,
                 token_file=args.token_file,
                 include_images=args.include_images,
+                max_wait_seconds=args.max_wait,
             )
         ).collect()
         payload = {

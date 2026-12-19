@@ -23,9 +23,16 @@ def file_body(version: str, name: str = "Demo File") -> bytes:
     return json.dumps({"version": version, "name": name}).encode("utf-8")
 
 
-def node_body(node_id: str) -> bytes:
+def node_body(node_ids: str) -> bytes:
+    """What Figma answers for the comma-separated `ids` of a nodes request."""
+
     return json.dumps(
-        {"nodes": {node_id: {"document": {"id": node_id, "type": "FRAME"}}}}
+        {
+            "nodes": {
+                node_id: {"document": {"id": node_id, "type": "FRAME"}}
+                for node_id in node_ids.split(",")
+            }
+        }
     ).encode("utf-8")
 
 
@@ -75,7 +82,7 @@ class CollectorTest(unittest.TestCase):
                 params = parse_qs(parsed.query)
                 self.assertEqual(params["version"], ["42"])
                 return HTTPResponse(200, {}, node_body(params["ids"][0]))
-            self.assertEqual(parsed.path, "/v1/files/ABC123")
+            self.assertIn(parsed.path, ("/v1/files/ABC123/meta", "/v1/files/ABC123"))
             return HTTPResponse(200, {}, file_body(version="42"))
 
         transport = FakeTransport(handler)
@@ -111,23 +118,22 @@ class CollectorTest(unittest.TestCase):
         def handler(url: str) -> HTTPResponse:
             parsed = urlsplit(url)
             if parsed.path.endswith("/nodes"):
-                params = parse_qs(parsed.query)
-                node_id = params["ids"][0]
-                if node_id == "1:2":
-                    return HTTPResponse(
-                        200, {}, json.dumps({"err": "Node not found"}).encode("utf-8")
-                    )
-                return HTTPResponse(200, {}, node_body(node_id))
+                return HTTPResponse(
+                    200, {}, json.dumps({"err": "Node not found"}).encode("utf-8")
+                )
             return HTTPResponse(200, {}, file_body(version="3"))
 
-        transport = FakeTransport(handler)
-        options = self._options(transport, ["1:1", "1:2"])
-        manifest = FigmaCollector(options).collect()
-
-        self.assertFalse(manifest["complete"])
-        self.assertEqual(manifest["collectedNodeIds"], ["1:1"])
-        failure = next(item for item in manifest["failures"] if item["id"] == "1:2")
-        self.assertIn("Node not found", failure["reason"])
+        for node_ids in (["1:2"], ["1:1", "1:2"]):
+            with self.subTest(node_ids):
+                options = self._options(FakeTransport(handler), node_ids)
+                manifest = FigmaCollector(options).collect()
+                self.assertFalse(manifest["complete"])
+                self.assertEqual(manifest["collectedNodeIds"], [])
+                self.assertEqual(
+                    [item["id"] for item in manifest["failures"]], node_ids
+                )
+                for failure in manifest["failures"]:
+                    self.assertIn("Node not found", failure["reason"])
         # Mirrors the CLI's exit-code mapping: incomplete runs must exit 2.
         exit_code = 0 if manifest["complete"] else 2
         self.assertEqual(exit_code, 2)
@@ -289,19 +295,17 @@ class CollectorTest(unittest.TestCase):
                 params = parse_qs(parsed.query)
                 self.assertEqual(params["version"], ["99"])
                 return HTTPResponse(200, {}, node_body(params["ids"][0]))
-            order.append("file")
+            order.append("meta" if parsed.path.endswith("/meta") else "file")
             return HTTPResponse(200, {}, file_body(version="99"))
 
         transport = FakeTransport(handler)
         options = self._options(transport, ["1:1", "1:2"])
         FigmaCollector(options).collect()
 
-        self.assertEqual(order[0], "file")
-        self.assertTrue(all(item == "nodes" for item in order[1:]))
-        self.assertEqual(len(order), 3)
+        self.assertEqual(order, ["meta", "file", "nodes"])
 
     def _version_handler(self, node_version):
-        """File pins version 7; each node answer reports `node_version(id)`."""
+        """File pins version 7; a nodes answer reports `node_version(ids)`."""
 
         def handler(url: str) -> HTTPResponse:
             parsed = urlsplit(url)
@@ -323,17 +327,23 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(manifest["perNode"]["1:1"]["responseVersion"], "7")
         self.assertEqual(manifest["versionUnconfirmedNodeIds"], [])
 
-    def test_response_version_mismatch_fails_that_node(self) -> None:
-        transport = FakeTransport(
-            self._version_handler(lambda node_id: "8" if node_id == "1:2" else "7")
-        )
-        manifest = FigmaCollector(self._options(transport, ["1:1", "1:2"])).collect()
-        self.assertFalse(manifest["complete"])
-        self.assertEqual(manifest["collectedNodeIds"], ["1:1"])
-        failure = manifest["failures"][0]
-        self.assertEqual(failure["id"], "1:2")
-        self.assertIn("response version 8", failure["reason"])
-        self.assertIn("pinned file version 7", failure["reason"])
+    def test_response_version_mismatch_fails_every_node_of_that_response(self) -> None:
+        for node_ids in (["1:1"], ["1:1", "1:2"]):
+            with self.subTest(node_ids):
+                transport = FakeTransport(self._version_handler(lambda ids: "8"))
+                manifest = FigmaCollector(self._options(transport, node_ids)).collect()
+                self.assertFalse(manifest["complete"])
+                self.assertEqual(manifest["collectedNodeIds"], [])
+                self.assertEqual(
+                    [item["id"] for item in manifest["failures"]], node_ids
+                )
+                for failure in manifest["failures"]:
+                    self.assertIn("response version 8", failure["reason"])
+                    self.assertIn("pinned file version 7", failure["reason"])
+                for node_id in node_ids:
+                    self.assertEqual(
+                        manifest["perNode"][node_id]["responseVersion"], "8"
+                    )
 
     def test_numeric_response_version_compares_as_text(self) -> None:
         transport = FakeTransport(self._version_handler(lambda node_id: 7))
@@ -384,7 +394,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_resume_skips_already_collected_nodes(self) -> None:
         node_calls = {"count": 0}
-        file_calls = {"count": 0}
+        meta_calls = {"count": 0}
 
         def handler(url: str) -> HTTPResponse:
             parsed = urlsplit(url)
@@ -392,7 +402,7 @@ class CollectorTest(unittest.TestCase):
                 node_calls["count"] += 1
                 params = parse_qs(parsed.query)
                 return HTTPResponse(200, {}, node_body(params["ids"][0]))
-            file_calls["count"] += 1
+            meta_calls["count"] += parsed.path.endswith("/meta")
             return HTTPResponse(200, {}, file_body(version="5"))
 
         transport = FakeTransport(handler)
@@ -400,17 +410,18 @@ class CollectorTest(unittest.TestCase):
             self._options(transport, ["1:1", "1:2"])
         ).collect()
         self.assertTrue(first["complete"])
-        self.assertEqual(node_calls["count"], 2)
-        self.assertEqual(file_calls["count"], 1)
+        # Both nodes in one request.
+        self.assertEqual(node_calls["count"], 1)
+        self.assertEqual(meta_calls["count"], 1)
 
         second = FigmaCollector(
             self._options(transport, ["1:1", "1:2"])
         ).collect()
         self.assertTrue(second["complete"])
         # No additional node fetches: both nodes resumed from disk.
-        self.assertEqual(node_calls["count"], 2)
-        # The file endpoint is always re-checked to (re)pin the version.
-        self.assertEqual(file_calls["count"], 2)
+        self.assertEqual(node_calls["count"], 1)
+        # The version is always looked up again to (re)pin it.
+        self.assertEqual(meta_calls["count"], 2)
 
     def test_resume_refetches_everything_when_version_changes(self) -> None:
         node_calls = {"count": 0}
@@ -442,9 +453,9 @@ class CollectorTest(unittest.TestCase):
             if parsed.path.endswith("/nodes"):
                 if fail:
                     return HTTPResponse(404, {}, b"")
-                node_id = parse_qs(parsed.query)["ids"][0]
-                body = json.loads(node_body(node_id))
-                body["nodes"][node_id]["document"]["name"] = label
+                body = json.loads(node_body(parse_qs(parsed.query)["ids"][0]))
+                for node in body["nodes"].values():
+                    node["document"]["name"] = label
                 return HTTPResponse(200, {}, json.dumps(body).encode("utf-8"))
             return HTTPResponse(200, {}, file_body(version=version, name=label))
 
@@ -473,6 +484,7 @@ class CollectorTest(unittest.TestCase):
         FigmaCollector(
             self._options(self._file_handler("a"), ["1:1", "2:1"], file_key="FILEA")
         ).collect()
+        self.assertEqual(set(self._stored()), {"1-1.json", "2-1.json"})
         mine = self.output / "rest" / "nodes" / "notes.txt"
         mine.write_text("mine", encoding="utf-8")
         FigmaCollector(
