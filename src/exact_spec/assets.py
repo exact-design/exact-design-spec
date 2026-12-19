@@ -7,6 +7,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .util import read_json, resolve_within, safe_slug, sha256_file, write_json
 
 
@@ -62,8 +63,8 @@ def vendor_assets(
                 f"{safe_slug(screen['nodeId'])}-{index:02d}-"
                 f"{safe_slug(asset.get('variable', 'asset'))}{extension}"
             )
-            target = asset_dir / filename
             try:
+                target = resolve_within(asset_dir, filename, label="asset file")
                 _download_asset(
                     source_url,
                     target,
@@ -86,14 +87,22 @@ def vendor_assets(
             all_assets.append(asset)
         write_json(screen_path, screen)
 
-    write_json(bundle_dir / "assets-manifest.json", all_assets)
+    write_json(
+        resolve_within(bundle_dir, "assets-manifest.json", label="asset manifest"),
+        all_assets,
+    )
     result = {
         "requested": len(all_assets),
         "downloaded": downloaded,
         "failed": len(failures),
         "failures": failures,
     }
-    write_json(bundle_dir / "asset-vendor-result.json", result)
+    write_json(
+        resolve_within(
+            bundle_dir, "asset-vendor-result.json", label="asset vendor result"
+        ),
+        result,
+    )
     return result
 
 
@@ -123,7 +132,7 @@ def _download_asset(
     _validate_asset_url(source_url)
     request = urllib.request.Request(
         source_url,
-        headers={"User-Agent": "exact-spec/0.6"},
+        headers={"User-Agent": f"exact-spec/{__version__}"},
     )
     opener = urllib.request.build_opener(_FigmaOnlyRedirectHandler())
     chunks = []

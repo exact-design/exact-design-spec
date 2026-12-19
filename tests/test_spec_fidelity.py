@@ -22,7 +22,7 @@ from exact_spec.cli import main
 from exact_spec.compiler import CompileOptions, DesignCompiler
 from exact_spec.design_export import AccountingViolationsError, export_design
 
-from test_canonical import box, frame_node, solid, text_node, write_rest_input
+from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 
 
 def _document(*, violation: bool = False) -> dict[str, Any]:

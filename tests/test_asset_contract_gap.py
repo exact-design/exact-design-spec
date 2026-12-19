@@ -30,7 +30,7 @@ from exact_spec.report import render_report
 from exact_spec.util import write_json
 from exact_spec.validators import GateValidator, ValidateOptions
 
-from test_canonical import box, frame_node, write_rest_input
+from figma_fixture import box, frame_node, write_rest_input
 
 
 IMAGE_NODE_ID = "1:2"

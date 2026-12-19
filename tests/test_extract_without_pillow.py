@@ -20,7 +20,7 @@ from pathlib import Path
 
 from exact_spec.util import read_png_size
 
-from test_canonical import PNG_BASE64, box, frame_node, solid, text_node, write_rest_input
+from figma_fixture import PNG_BASE64, box, frame_node, solid, text_node, write_rest_input
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 

@@ -12,7 +12,16 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 from . import __version__
-from .util import ensure_gitignore_all, read_json, resolve_within, safe_slug, sha256_file, write_json
+from .util import (
+    check_png_header,
+    ensure_gitignore_all,
+    read_json,
+    refuse_escaping_outputs,
+    resolve_within,
+    safe_slug,
+    sha256_file,
+    write_json,
+)
 
 
 DEFAULT_BASE_URL = "https://api.figma.com"
@@ -22,12 +31,16 @@ DEFAULT_BACKOFF_BASE_SECONDS = 1.0
 DEFAULT_BACKOFF_FACTOR = 2.0
 _ALLOWED_API_HOST = "api.figma.com"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+# Everything this collector writes, relative to the output directory.
+_OUTPUTS = ("rest", "rest/nodes", "rest/images", "rest/collection-manifest.json")
 # `KEY=value` names a token file may use to name a Figma credential. Names
 # must be unambiguously Figma-scoped (FIGMA_TOKEN, FIGMA_READ_TOKEN,
 # FIGMA_API_TOKEN, ...) so a shared .env can never leak an unrelated secret.
 ACCEPTED_TOKEN_KEY_PATTERN = re.compile(r"^FIGMA(?:_[A-Z0-9]+)*_?TOKEN$")
 _EXPORT_PREFIX = re.compile(r"^export\s+")
+
+
+_TOKEN_IN_BODY = "response contains the Figma token; it was not written to disk"
 
 
 class CollectorError(ValueError):
@@ -64,29 +77,50 @@ class CollectOptions:
 def resolve_token(token_file: Path | None, env: dict[str, str] | None = None) -> str:
     path = token_file or DEFAULT_TOKEN_FILE
     if path.exists():
-        token = _parse_token_file(path.read_text(encoding="utf-8"))
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            # The decoder's own message quotes bytes of the file.
+            raise CollectorError("Token file is not UTF-8 text") from None
+        token = _parse_token_file(content)
         if token:
-            return token
+            return _checked_token(token)
     env_map = os.environ if env is None else env
     value = (env_map.get("FIGMA_TOKEN") or "").strip()
     if value:
-        return value
+        return _checked_token(value)
     raise CollectorError(
         f"No Figma token found (checked {path} and the FIGMA_TOKEN environment variable)"
     )
 
 
+def _checked_token(token: str) -> str:
+    """Refuse a value no HTTP header can carry.
+
+    `http.client` would refuse it too, but by quoting the whole value in the
+    error message.
+    """
+
+    if not all(33 <= ord(character) <= 126 for character in token):
+        raise CollectorError(
+            "The Figma token contains a space or a non-ASCII character "
+            "(value not shown)"
+        )
+    return token
+
+
 def _parse_token_file(content: str) -> str | None:
     """Read a token file that is either a bare token or a Figma `KEY=value`.
 
-    A token file is frequently a shared `.env`. Taking the first value in one
-    would send whatever secret happens to sit at the top — an AWS key, a
-    database password — to api.figma.com, so an unrecognised key is refused
-    rather than guessed at.
+    In a shared `.env` only the Figma entry is used and the other lines are
+    ignored. Without one, taking the first value would send whatever secret
+    happens to sit at the top — an AWS key, a database password — to
+    api.figma.com, so the file is refused. Error messages never quote the
+    file: what looks like a key may be part of a secret.
     """
 
     bare: str | None = None
-    foreign_keys: list[str] = []
+    foreign = 0
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -100,16 +134,15 @@ def _parse_token_file(content: str) -> str | None:
                 if value:
                     return value
                 continue
-            foreign_keys.append(key.strip())
+            foreign += 1
             continue
         if bare is None:
             bare = line.strip("'\"")
-    if foreign_keys:
+    if foreign:
         raise CollectorError(
-            "Token file holds unrecognised assignments "
-            f"({', '.join(sorted(set(foreign_keys)))}) and no "
-            "FIGMA_TOKEN / FIGMA_*_TOKEN entry; refusing to "
-            "send an unrelated secret to the Figma API"
+            f"Token file holds {foreign} other assignment(s) and no "
+            "FIGMA_TOKEN / FIGMA_*_TOKEN entry; refusing to send an "
+            "unrelated secret to the Figma API (contents not shown)"
         )
     return bare or None
 
@@ -301,7 +334,7 @@ def _validate_node_payload(
 
 
 def _validate_images_payload(
-    body: bytes,
+    body: bytes, pinned_version: str
 ) -> tuple[dict[str, Any] | None, str | None]:
     try:
         data = json.loads(body.decode("utf-8"))
@@ -314,14 +347,23 @@ def _validate_images_payload(
     images = data.get("images")
     if not isinstance(images, dict):
         return None, "response has no images map"
+    # Figma does not document a version here; hold it to the pin if it is sent.
+    reported = _response_version(body)
+    if reported is not None and reported != pinned_version:
+        return None, (
+            f"images response version {reported} does not match the pinned "
+            f"file version {pinned_version}"
+        )
     return images, None
 
 
 def _validate_image_payload(body: bytes) -> str | None:
     if len(body) > MAX_IMAGE_BYTES:
         return "rendered image exceeds the configured byte limit"
-    if not body.startswith(_PNG_SIGNATURE):
-        return "downloaded bytes are not a valid PNG image"
+    try:
+        check_png_header(body, "rendered image")
+    except ValueError as error:
+        return str(error)
     return None
 
 
@@ -403,11 +445,15 @@ class FigmaCollector:
         self.output_dir = options.output_dir.resolve()
         self.transport = options.transport or default_transport
         self.image_transport = options.image_transport or default_image_transport
+        self._token = ""
 
     def collect(self) -> dict[str, Any]:
         """Pin the file version, then fetch each expected node exactly once."""
 
         token = resolve_token(self.options.token_file)
+        self._token = token
+        if token in self.options.file_key:
+            raise CollectorError("The file key contains the Figma token")
         expected_ids = _resolve_expected_node_ids(
             self.options.node_ids, self.options.manifest_path
         )
@@ -416,9 +462,10 @@ class FigmaCollector:
                 "No expected node ids provided (use --node-ids and/or --manifest)"
             )
 
+        refuse_escaping_outputs(self.output_dir, _OUTPUTS)
         nodes_dir = resolve_within(self.output_dir, "rest/nodes", label="nodes directory")
         nodes_dir.mkdir(parents=True, exist_ok=True)
-        ensure_gitignore_all(self.output_dir)
+        ensure_gitignore_all(self.output_dir, ("rest",))
         manifest_path = resolve_within(
             self.output_dir, "rest/collection-manifest.json", label="collection manifest"
         )
@@ -438,8 +485,10 @@ class FigmaCollector:
             raise CollectorError("Figma file response did not include a version")
 
         previous_manifest = self._load_previous_manifest(manifest_path)
+        # Version numbers are only comparable inside one file.
         can_resume = (
             previous_manifest is not None
+            and previous_manifest.get("fileKey") == self.options.file_key
             and previous_manifest.get("fileVersion") == file_version
         )
 
@@ -501,8 +550,50 @@ class FigmaCollector:
             manifest["imageFailures"] = images_result["failures"]
             for node_id, image_entry in images_result["perNode"].items():
                 per_node[node_id]["image"] = image_entry
+        manifest = self._without_token(manifest)
         write_json(manifest_path, manifest)
+        if previous_manifest is not None and not can_resume:
+            self._remove_replaced_evidence(previous_manifest, manifest)
         return manifest
+
+    def _without_token(self, value: Any) -> Any:
+        """Last guard before a write: an API error text may echo the request."""
+
+        if isinstance(value, str):
+            return value.replace(self._token, "[token removed]")
+        if isinstance(value, list):
+            return [self._without_token(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._without_token(item) for key, item in value.items()}
+        return value
+
+    def _remove_replaced_evidence(
+        self, previous: dict[str, Any], current: dict[str, Any]
+    ) -> None:
+        """Drop files an earlier file or version left in this directory.
+
+        Only paths the earlier manifest recorded, so nothing this collector
+        did not write is touched.
+        """
+
+        def paths(manifest: dict[str, Any]) -> set[str]:
+            found: set[str] = set()
+            entries = manifest.get("perNode")
+            for entry in entries.values() if isinstance(entries, dict) else ():
+                if not isinstance(entry, dict):
+                    continue
+                for item in (entry, entry.get("image")):
+                    if isinstance(item, dict) and isinstance(item.get("path"), str):
+                        found.add(item["path"])
+            return found
+
+        for value in paths(previous) - paths(current):
+            if not value.startswith(("rest/nodes/", "rest/images/")):
+                continue
+            try:
+                resolve_within(self.output_dir, value).unlink()
+            except (OSError, ValueError):
+                continue
 
     def _collect_images(
         self,
@@ -550,7 +641,7 @@ class FigmaCollector:
                     {"id": node_id, "reason": reason} for node_id in collected_ids
                 ],
             }
-        images, reason = _validate_images_payload(response.body)
+        images, reason = _validate_images_payload(response.body, str(file_version))
         if images is None:
             return {
                 "complete": False,
@@ -580,7 +671,11 @@ class FigmaCollector:
                     {"id": node_id, "reason": f"HTTP {image_response.status}"}
                 )
                 continue
-            payload_reason = _validate_image_payload(image_response.body)
+            payload_reason = (
+                _TOKEN_IN_BODY
+                if self._token.encode("utf-8") in image_response.body
+                else _validate_image_payload(image_response.body)
+            )
             if payload_reason is not None:
                 failures.append({"id": node_id, "reason": payload_reason})
                 continue
@@ -618,10 +713,19 @@ class FigmaCollector:
         headers: dict[str, str],
         file_version: str,
     ) -> tuple[bytes | None, str | int]:
-        if previous_manifest is not None and node_path.exists():
+        # Only a node the previous run accepted is worth reusing. One it fetched
+        # and then rejected (a wrong version, an error payload) is on disk with
+        # a matching hash too, and would be rejected again forever.
+        if (
+            previous_manifest is not None
+            and node_id in (previous_manifest.get("collectedNodeIds") or [])
+            and node_path.exists()
+        ):
             previous_entry = (previous_manifest.get("perNode") or {}).get(node_id)
             if previous_entry and previous_entry.get("sha256") == sha256_file(node_path):
-                return node_path.read_bytes(), previous_entry.get("httpStatus", 200)
+                body = node_path.read_bytes()
+                if self._token.encode("utf-8") not in body:
+                    return body, previous_entry.get("httpStatus", 200)
 
         url = _node_url(self.options.base_url, self.options.file_key, node_id, file_version)
         try:
@@ -630,6 +734,9 @@ class FigmaCollector:
             return None, str(error)
         if response.status >= 400:
             return None, f"HTTP {response.status}"
+        if self._token.encode("utf-8") in response.body:
+            node_path.unlink(missing_ok=True)
+            return None, _TOKEN_IN_BODY
         node_path.write_bytes(response.body)
         return response.body, response.status
 

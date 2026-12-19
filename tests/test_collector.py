@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -77,15 +79,15 @@ class CollectorTest(unittest.TestCase):
             return HTTPResponse(200, {}, file_body(version="42"))
 
         transport = FakeTransport(handler)
-        options = self._options(transport, ["22143:63319", "22143-63320"])
+        options = self._options(transport, ["12:34", "12-35"])
         manifest = FigmaCollector(options).collect()
 
         self.assertTrue(manifest["complete"])
         self.assertEqual(
-            manifest["expectedNodeIds"], ["22143:63319", "22143:63320"]
+            manifest["expectedNodeIds"], ["12:34", "12:35"]
         )
         self.assertEqual(
-            manifest["collectedNodeIds"], ["22143:63319", "22143:63320"]
+            manifest["collectedNodeIds"], ["12:34", "12:35"]
         )
         self.assertEqual(manifest["fileVersion"], "42")
         self.assertEqual(manifest["failures"], [])
@@ -97,7 +99,7 @@ class CollectorTest(unittest.TestCase):
             self.assertEqual(entry["sha256"], sha256_file(node_path))
             self.assertEqual(entry["httpStatus"], 200)
 
-        dash_path = self.output / "rest" / "nodes" / "22143-63320.json"
+        dash_path = self.output / "rest" / "nodes" / "12-35.json"
         self.assertTrue(dash_path.exists())
 
         on_disk = read_json(self.output / "rest" / "collection-manifest.json")
@@ -371,10 +373,12 @@ class CollectorTest(unittest.TestCase):
         self.output.mkdir(parents=True)
         (self.output / ".gitignore").write_text("keep-me\n", encoding="utf-8")
         transport = FakeTransport(self._version_handler(lambda node_id: "7"))
-        FigmaCollector(self._options(transport, ["1:1"])).collect()
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            FigmaCollector(self._options(transport, ["1:1"])).collect()
         self.assertEqual(
             (self.output / ".gitignore").read_text(encoding="utf-8"), "keep-me\n"
         )
+        self.assertIn("does not ignore the generated files", errors.getvalue())
 
     # ---- resume ----------------------------------------------------------
 
@@ -429,6 +433,155 @@ class CollectorTest(unittest.TestCase):
         self.assertTrue(second["complete"])
         self.assertEqual(node_calls["count"], 2)
         self.assertEqual(second["fileVersion"], "2")
+
+    def _file_handler(self, label: str, version: str = "5", fail: bool = False):
+        """One file whose node evidence says which file it came from."""
+
+        def handler(url: str) -> HTTPResponse:
+            parsed = urlsplit(url)
+            if parsed.path.endswith("/nodes"):
+                if fail:
+                    return HTTPResponse(404, {}, b"")
+                node_id = parse_qs(parsed.query)["ids"][0]
+                body = json.loads(node_body(node_id))
+                body["nodes"][node_id]["document"]["name"] = label
+                return HTTPResponse(200, {}, json.dumps(body).encode("utf-8"))
+            return HTTPResponse(200, {}, file_body(version=version, name=label))
+
+        return FakeTransport(handler)
+
+    def _stored(self) -> dict[str, str]:
+        return {
+            path.name: path.read_text(encoding="utf-8")
+            for path in (self.output / "rest" / "nodes").glob("*.json")
+        }
+
+    def test_evidence_of_another_file_is_never_reused(self) -> None:
+        # Same output directory, same node id and the same version string.
+        first = self._file_handler("from-a")
+        FigmaCollector(self._options(first, ["1:1"], file_key="FILEA")).collect()
+        second = self._file_handler("from-b")
+        manifest = FigmaCollector(
+            self._options(second, ["1:1"], file_key="FILEB")
+        ).collect()
+        self.assertEqual(manifest["fileKey"], "FILEB")
+        self.assertTrue(manifest["complete"])
+        self.assertIn("from-b", self._stored()["1-1.json"])
+        self.assertEqual(sum("/nodes" in url for url in second.calls), 1)
+
+    def test_nodes_left_by_another_file_are_removed(self) -> None:
+        FigmaCollector(
+            self._options(self._file_handler("a"), ["1:1", "2:1"], file_key="FILEA")
+        ).collect()
+        mine = self.output / "rest" / "nodes" / "notes.txt"
+        mine.write_text("mine", encoding="utf-8")
+        FigmaCollector(
+            self._options(self._file_handler("b"), ["1:1"], file_key="FILEB")
+        ).collect()
+        self.assertEqual(set(self._stored()), {"1-1.json"})
+        self.assertTrue(mine.exists())
+
+    def test_a_failed_refetch_does_not_fall_back_to_the_other_file(self) -> None:
+        FigmaCollector(
+            self._options(self._file_handler("a"), ["1:1"], file_key="FILEA")
+        ).collect()
+        manifest = FigmaCollector(
+            self._options(self._file_handler("b", fail=True), ["1:1"], file_key="FILEB")
+        ).collect()
+        self.assertFalse(manifest["complete"])
+        self.assertEqual(manifest["perNode"], {})
+        self.assertEqual(self._stored(), {})
+
+    def test_a_node_the_previous_run_rejected_is_fetched_again(self) -> None:
+        # The rejected response is on disk with a matching hash.
+        wrong = FakeTransport(self._version_handler(lambda node_id: "8"))
+        first = FigmaCollector(self._options(wrong, ["1:1"])).collect()
+        self.assertFalse(first["complete"])
+        right = FakeTransport(self._version_handler(lambda node_id: "7"))
+        second = FigmaCollector(self._options(right, ["1:1"])).collect()
+        self.assertTrue(second["complete"])
+        self.assertEqual(sum("/nodes" in url for url in right.calls), 1)
+
+    # ---- the token stays out of everything ---------------------------------
+
+    def test_token_file_errors_never_quote_the_file(self) -> None:
+        for content in (
+            "figd_SECRETBODY=",
+            "SECRETBODY=SECRETBODY\n",
+            "export SECRETBODY=1\nOTHER_SECRETBODY=2\n",
+        ):
+            with self.subTest(content):
+                with self.assertRaises(CollectorError) as raised:
+                    _parse_token_file(content)
+                self.assertNotIn("SECRETBODY", str(raised.exception))
+        for raw in (b"figd_SECRETBODY\xff", "figd_SECRETBODY é".encode("utf-8")):
+            with self.subTest(raw):
+                self.token_file.write_bytes(raw)
+                with self.assertRaises(CollectorError) as raised:
+                    resolve_token(self.token_file, env={})
+                self.assertNotIn("SECRETBODY", str(raised.exception))
+
+    def _echo_handler(self, *, node: bool = False, name: bool = False):
+        def handler(url: str) -> HTTPResponse:
+            parsed = urlsplit(url)
+            if parsed.path.endswith("/nodes"):
+                node_id = parse_qs(parsed.query)["ids"][0]
+                body = json.loads(node_body(node_id))
+                if node:
+                    body["debug"] = {"X-Figma-Token": "figd_test_token"}
+                return HTTPResponse(200, {}, json.dumps(body).encode("utf-8"))
+            return HTTPResponse(
+                200, {},
+                file_body(version="7", name="figd_test_token" if name else "Demo"),
+            )
+
+        return FakeTransport(handler)
+
+    def _assert_token_not_on_disk(self) -> None:
+        for path in self.output.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(b"figd_test_token", path.read_bytes(), path)
+
+    def test_a_node_response_containing_the_token_is_not_written(self) -> None:
+        manifest = FigmaCollector(
+            self._options(self._echo_handler(node=True), ["1:1"])
+        ).collect()
+        self.assertFalse(manifest["complete"])
+        self.assertIn("contains the Figma token", manifest["failures"][0]["reason"])
+        self.assertEqual(self._stored(), {})
+        self._assert_token_not_on_disk()
+
+    def test_the_token_is_removed_from_the_manifest(self) -> None:
+        manifest = FigmaCollector(
+            self._options(self._echo_handler(name=True), ["1:1"])
+        ).collect()
+        self.assertEqual(manifest["fileName"], "[token removed]")
+        self._assert_token_not_on_disk()
+
+    def test_a_rendered_image_containing_the_token_is_not_written(self) -> None:
+        def handler(url: str) -> HTTPResponse:
+            parsed = urlsplit(url)
+            if parsed.path.startswith("/v1/images/"):
+                return HTTPResponse(
+                    200, {},
+                    json.dumps({"images": {"1:1": "https://img.example.com/a"}}).encode(),
+                )
+            if parsed.path.endswith("/nodes"):
+                return HTTPResponse(200, {}, node_body("1:1"))
+            return HTTPResponse(200, {}, file_body(version="7"))
+
+        images = FakeTransport(lambda url: HTTPResponse(200, {}, b"..figd_test_token.."))
+        manifest = FigmaCollector(
+            self._options(
+                FakeTransport(handler), ["1:1"],
+                include_images=True, image_transport=images,
+            )
+        ).collect()
+        self.assertFalse(manifest["imagesComplete"])
+        self.assertIn(
+            "contains the Figma token", manifest["imageFailures"][0]["reason"]
+        )
+        self._assert_token_not_on_disk()
 
     # ---- node id sourcing --------------------------------------------------
 

@@ -24,7 +24,7 @@ from exact_spec.data_contract import (
 )
 from exact_spec.util import read_json, write_json
 
-from test_canonical import frame_node, text_node, write_rest_input
+from figma_fixture import frame_node, text_node, write_rest_input
 
 
 FEATURE_ID = "data-contract-compile"

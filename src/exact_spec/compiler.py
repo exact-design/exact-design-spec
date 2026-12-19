@@ -17,11 +17,13 @@ from .data_contract import (
 )
 from .slot_proposal import analyze_slot_candidates
 from .util import (
+    check_png_header,
     ensure_gitignore_all,
     normalize_number,
     numeric,
     read_json,
     read_png_size,
+    refuse_escaping_outputs,
     resolve_within,
     safe_slug,
     sha256_file,
@@ -409,10 +411,24 @@ STATIC_TOKEN_STYLE_KEYS = {
 }
 
 
+# Everything a compile writes, relative to the bundle directory.
+BUNDLE_OUTPUTS = (
+    "screens",
+    "references",
+    "contracts",
+    "coverage.json",
+    "assets-manifest.json",
+    "raw-index.json",
+    "property-accounting.json",
+    "manifest.json",
+)
+
+
 @dataclass(frozen=True)
 class CompileOptions:
     feature_id: str
-    input_dir: Path
+    # Directory of saved MCP responses, or None to compile REST evidence alone.
+    input_dir: Path | None
     output_dir: Path
     flow_contract: Path | None = None
     component_map: Path | None = None
@@ -424,10 +440,19 @@ class CompileOptions:
 class DesignCompiler:
     def __init__(self, options: CompileOptions):
         self.options = options
-        self.input_dir = options.input_dir.resolve()
+        source = options.input_dir or options.rest_input
+        if source is None:
+            raise ValueError("compile needs an MCP input directory or REST evidence")
+        self.input_dir = source.resolve()
         self.output_dir = options.output_dir.resolve()
 
+    def _output(self, name: str) -> Path:
+        """Where one bundle file goes, refusing anything outside the bundle."""
+
+        return resolve_within(self.output_dir, name, label="bundle output")
+
     def compile(self) -> dict[str, Any]:
+        refuse_escaping_outputs(self.output_dir, BUNDLE_OUTPUTS)
         # Semantic validation can fail before a replacement manifest is
         # written. Remove the previous entry point up front so yesterday's
         # bundle cannot remain consumable after a failed recompile.
@@ -437,8 +462,12 @@ class DesignCompiler:
             data_contract = validate_data_contract(
                 read_json(self.options.data_contract)
             )
-        raw_files = sorted(
-            self.input_dir.glob("*.get-design-context.raw.json")
+        # With REST evidence alone, MCP captures that happen to lie in the same
+        # directory are not part of what the caller asked to compile.
+        raw_files = (
+            []
+            if self.options.input_dir is None
+            else sorted(self.input_dir.glob("*.get-design-context.raw.json"))
         )
         if not raw_files and self.options.rest_input is None:
             raise ValueError(
@@ -449,9 +478,9 @@ class DesignCompiler:
             self._validate_raw_capture(raw_file)
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        ensure_gitignore_all(self.output_dir)
-        screens_dir = self.output_dir / "screens"
-        references_dir = self.output_dir / "references"
+        ensure_gitignore_all(self.output_dir, BUNDLE_OUTPUTS)
+        screens_dir = self._output("screens")
+        references_dir = self._output("references")
         screens_dir.mkdir(parents=True, exist_ok=True)
         references_dir.mkdir(parents=True, exist_ok=True)
 
@@ -493,7 +522,6 @@ class DesignCompiler:
                 response=response,
                 text_blocks=text_blocks,
                 image_blocks=image_blocks,
-                references_dir=references_dir,
             )
             compiled_screens.append(screen)
 
@@ -509,9 +537,7 @@ class DesignCompiler:
             canonical_only_ids = self._merge_canonical_screens(
                 compiled_screens, canonical_screens
             )
-            self._wire_canonical_reference_screenshots(
-                compiled_screens, references_dir
-            )
+            self._wire_canonical_reference_screenshots(compiled_screens)
             accounting = build_accounting_summary(
                 self.options.feature_id, canonical_screens, mapper.collection
             )
@@ -526,7 +552,9 @@ class DesignCompiler:
             )
 
         for screen in compiled_screens:
-            screen_path = screens_dir / f"{safe_slug(screen['nodeId'])}.json"
+            screen_path = self._output(
+                f"screens/{safe_slug(screen['nodeId'])}.json"
+            )
             write_json(screen_path, screen)
             screen["compiledPath"] = str(screen_path.relative_to(self.output_dir))
             global_assets.extend(screen["assets"])
@@ -647,22 +675,20 @@ class DesignCompiler:
             manifest["counts"]["accountingViolations"] = accounting["counts"][
                 "violations"
             ]
-            write_json(
-                self.output_dir / "property-accounting.json", accounting
-            )
+            write_json(self._output("property-accounting.json"), accounting)
             manifest["propertyAccounting"] = {
                 "path": "property-accounting.json",
                 "counts": accounting["counts"],
                 "violations": accounting["violations"],
             }
 
-        write_json(self.output_dir / "coverage.json", coverage)
-        write_json(self.output_dir / "assets-manifest.json", global_assets)
-        write_json(self.output_dir / "raw-index.json", raw_index)
+        write_json(self._output("coverage.json"), coverage)
+        write_json(self._output("assets-manifest.json"), global_assets)
+        write_json(self._output("raw-index.json"), raw_index)
         # Publish the bundle entry point only after every artifact it names is
         # durable. Any supporting-write failure therefore leaves no consumable
         # manifest, and the next run starts from the same explicit state.
-        write_json(self.output_dir / "manifest.json", manifest)
+        write_json(self._output("manifest.json"), manifest)
 
         return manifest
 
@@ -672,7 +698,6 @@ class DesignCompiler:
         response: dict[str, Any],
         text_blocks: list[str],
         image_blocks: list[dict[str, Any]],
-        references_dir: Path,
     ) -> dict[str, Any]:
         prefix = raw_file.name.replace(
             ".get-design-context.raw.json", ""
@@ -691,10 +716,10 @@ class DesignCompiler:
         metadata_nodes = self._parse_metadata_nodes(metadata_text)
         node_id, name = self._find_identity(metadata_nodes, reference, prefix)
 
-        reference_output = references_dir / f"{safe_slug(node_id)}.tsx"
+        reference_output = self._output(f"references/{safe_slug(node_id)}.tsx")
         reference_output.write_text(reference, encoding="utf-8")
 
-        screenshot_output = references_dir / f"{safe_slug(node_id)}.png"
+        screenshot_output = self._output(f"references/{safe_slug(node_id)}.png")
         if image_blocks:
             screenshot_output.write_bytes(
                 base64.b64decode(image_blocks[0].get("data", ""), validate=True)
@@ -842,11 +867,12 @@ class DesignCompiler:
                 f"{raw_file.name}"
             )
         try:
-            base64.b64decode(image_blocks[0]["data"], validate=True)
+            screenshot = base64.b64decode(image_blocks[0]["data"], validate=True)
         except (KeyError, ValueError) as error:
             raise ValueError(
                 f"Detailed screenshot is not valid base64: {raw_file.name}"
             ) from error
+        check_png_header(screenshot, f"{raw_file.name} screenshot")
 
     def _parse_direct_frames(self, text: str) -> list[dict[str, Any]]:
         nodes = self._parse_metadata_nodes(text)
@@ -1182,9 +1208,9 @@ class DesignCompiler:
         return canonical_only
 
     def _wire_canonical_reference_screenshots(
-        self, compiled_screens: list[dict[str, Any]], references_dir: Path
+        self, compiled_screens: list[dict[str, Any]]
     ) -> None:
-        """Use a validated Figma REST render as the reference screenshot.
+        """Use a header-checked Figma REST render as the reference screenshot.
 
         Only screens with no screenshot yet are touched, so an MCP capture
         (always present on a screen that came through `_compile_screen`) is
@@ -1202,13 +1228,13 @@ class DesignCompiler:
                 image_evidence["path"],
                 label="canonical image evidence",
             )
-            target = references_dir / f"{safe_slug(screen['nodeId'])}.png"
+            target = self._output(f"references/{safe_slug(screen['nodeId'])}.png")
             shutil.copy2(source_path, target)
             screen["referenceScreenshot"] = str(target.relative_to(self.output_dir))
             screen["referenceScreenshotProvenance"] = "figma-rest-render"
 
     def _copy_optional_contracts(self) -> dict[str, str | None]:
-        contracts_dir = self.output_dir / "contracts"
+        contracts_dir = self._output("contracts")
         contracts_dir.mkdir(parents=True, exist_ok=True)
         result: dict[str, str | None] = {
             "flowContract": None,
@@ -1216,15 +1242,15 @@ class DesignCompiler:
             "dataContract": None,
         }
         if self.options.flow_contract:
-            target = contracts_dir / "flow-contract.json"
+            target = self._output("contracts/flow-contract.json")
             shutil.copy2(self.options.flow_contract, target)
             result["flowContract"] = str(target.relative_to(self.output_dir))
         if self.options.component_map:
-            target = contracts_dir / "component-map.json"
+            target = self._output("contracts/component-map.json")
             shutil.copy2(self.options.component_map, target)
             result["componentMap"] = str(target.relative_to(self.output_dir))
         if self.options.data_contract:
-            target = contracts_dir / "data-contract.json"
+            target = self._output("contracts/data-contract.json")
             shutil.copy2(self.options.data_contract, target)
             result["dataContract"] = str(target.relative_to(self.output_dir))
         return result
@@ -1512,6 +1538,15 @@ class CanonicalMapper:
                     f"{entry['path']}"
                 )
             payload = read_json(path)
+            pinned = self.collection.get("fileVersion")
+            reported = payload.get("version")
+            if reported not in (None, "") and str(reported) != str(pinned):
+                # The manifest's version is what the spec claims to describe.
+                raise ValueError(
+                    f"Canonical node evidence {entry['path']} reports file "
+                    f"version {reported}, but the collection manifest pins "
+                    f"{pinned}"
+                )
             nodes = payload.get("nodes")
             document = None
             if isinstance(nodes, dict) and isinstance(nodes.get(node_id), dict):
@@ -1538,7 +1573,7 @@ class CanonicalMapper:
         return screens
 
     def _resolve_image_evidence(self, image_entry: Any) -> dict[str, Any] | None:
-        """Validate a collector-recorded rendered image without hard-failing.
+        """Check a collector-recorded rendered image without hard-failing.
 
         Node evidence integrity is mandatory (a hash mismatch raises). A
         rendered image is optional polish for the visual gate, so a missing
@@ -1568,6 +1603,14 @@ class CanonicalMapper:
                 "path": image_entry["path"],
                 "valid": False,
                 "reason": "sha256 mismatch",
+            }
+        try:
+            read_png_size(path)
+        except ValueError:
+            return {
+                "path": image_entry["path"],
+                "valid": False,
+                "reason": "PNG header check failed",
             }
         return {"path": image_entry["path"], "sha256": digest, "valid": True}
 

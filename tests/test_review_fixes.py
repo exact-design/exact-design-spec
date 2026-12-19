@@ -25,7 +25,7 @@ from exact_spec.report import render_report
 from exact_spec.util import read_json, safe_slug, sha256_file, write_json
 from exact_spec.validators import DEFAULT_CONFIG, GateValidator, ValidateOptions
 
-from test_canonical import box, frame_node, solid, text_node, write_rest_input
+from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 from test_gates_canonical import (
     ELEMENT_ID,
     RECT,
