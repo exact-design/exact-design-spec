@@ -505,6 +505,21 @@ class GraphicTest(LineTestCase):
             ["line 200×0 at (0, 10): 1 solid #0000FF", "ellipse 8×8 at (0, 20): background #FF0000"],
         )
 
+    def test_a_line_that_was_turned_upright_is_just_an_upright_line(self) -> None:
+        rule = vector(
+            "1:2", name="Line 7", fills=[], strokes=[BLUE], strokeWeight=1.0,
+            rotation=-math.pi / 2, size={"x": 8.0, "y": 0.0},
+            relativeTransform=[[0.0, 1.0, 24.0], [-1.0, 0.0, 14.0]],
+            absoluteBoundingBox=box(24, 6, 0, 8),
+        )
+        self.assertEqual(self.lines(rule), ["line 0×8 at (24, 6): 1 solid #0000FF"])
+        # Any other turn shows, and so does the way a gradient runs.
+        slanted = {
+            **rule, "rotation": -math.pi / 4, "absoluteBoundingBox": box(24, 6, 5.66, 5.66),
+            "relativeTransform": [[0.7071068, 0.7071068, 24.0], [-0.7071068, 0.7071068, 14.0]],
+        }
+        self.assertIn("rotation -45deg of a 8×0 box", self.line(slanted))
+
     def test_one_component_used_twice_is_exported_once(self) -> None:
         def star(number: int, color: dict[str, Any]) -> dict[str, Any]:
             return {

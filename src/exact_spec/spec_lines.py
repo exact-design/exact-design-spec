@@ -943,6 +943,8 @@ class ScreenWriter:
         )
 
     def _rotation(self, node: Node, line: Line) -> None:
+        if line.kind == "line" and _looks_unturned(node):
+            return
         if not node.own_turn and not node.matrix:
             raw = number(node.source.get("rotation")) or 0.0
             if abs(raw) > 2 * math.pi + 1e-6:
@@ -1675,6 +1677,17 @@ def _is_straight_line(node: Node) -> bool:
         return False
     # An arrowhead is an outline, which only the exported file has.
     return node.source.get("strokeCap") in (None, "NONE", "ROUND", "SQUARE")
+
+
+def _looks_unturned(node: Node) -> bool:
+    """A line of one color that stands or lies: its upright box says all of it."""
+
+    return (
+        not node.matrix
+        and None not in node.rect
+        and min(node.rect[2:]) <= 0.01  # type: ignore[type-var]
+        and all(paint.get("type") == "SOLID" for _, paint in _paints(node.source, "strokes"))
+    )
 
 
 def _is_arc(node: Node) -> bool:
