@@ -421,7 +421,11 @@ class ScreenWriter:
         )
 
     def _own_paint(self, node: Node) -> bool:
-        return bool(_paints(node.source, "fills") or _stroke_widths(node.source))
+        return bool(
+            _paints(node.source, "fills")
+            or any(_paints({"fills": fills}, "fills") for _, fills in _area_fills(node.source))
+            or _stroke_widths(node.source)
+        )
 
     def _is_graphic(self, node: Node) -> bool:
         known = self._graphic_memo.get(node.id)
@@ -442,7 +446,12 @@ class ScreenWriter:
         parts = [item for child in children for item in _leaves(child)]
         if any(item.type == "TEXT" or _has_image(item) for item in parts):
             return False
-        if any(item.state == "mask" or item.source.get("isMask") for item in node.walk()):
+        masks = [
+            item for item in node.walk() if item.state == "mask" or item.source.get("isMask")
+        ]
+        if any(item.type == "TEXT" for mask in masks for item in mask.walk()):
+            return False
+        if masks:
             # A clipped drawing is one picture whatever its size.
             return any(self._is_graphic(item) for item in parts)
         drawn = [item for item in parts if self._own_paint(item) or _drawn_effects(item)]
@@ -450,7 +459,11 @@ class ScreenWriter:
         if not shapes:
             return False
         if len(drawn) >= ILLUSTRATION_PARTS and len(shapes) * 2 > len(drawn):
-            return True
+            # A box beside the drawing is something of its own, and a whole
+            # screen is never one picture.
+            return node.parent is not None and all(
+                _touches(item, shapes) for item in drawn if not self._is_graphic(item)
+            )
         if any(not self._is_graphic(item) and not _is_straight_line(item) for item in drawn):
             return False
         if any(
@@ -505,13 +518,8 @@ class ScreenWriter:
 
         found = []
         lists = [(key, node.source.get(key))]
-        table = node.source.get("fillOverrideTable")
-        if key == "fills" and isinstance(table, dict):
-            lists.extend(
-                (f"fillOverrideTable.{index}.fills", item["fills"])
-                for index, item in table.items()
-                if isinstance(item, dict) and isinstance(item.get("fills"), list)
-            )
+        if key == "fills":
+            lists.extend(_area_fills(node.source))
         for path, paints in lists:
             for index, paint in _paints({key: paints}, key):
                 if paint.get("type") == "SOLID":
@@ -942,6 +950,13 @@ class ScreenWriter:
             raw = number(node.source.get("rotation")) or 0.0
             if abs(raw) > 2 * math.pi + 1e-6:
                 self._warn(line, f"rotation {fine(raw)}, in a unit Figma does not name")
+            elif node.turned and line.kind != _GRAPHIC and node.size and None not in node.rect:
+                own, outer = node.size, node.rect[2:]
+                if max(abs(own[0] - outer[0]), abs(own[1] - outer[1])) > 0.01:
+                    self.words.add("rotation")
+                    line.phrases.append(
+                        f"a {fmt(own[0])}×{fmt(own[1])} box turned with its parent"
+                    )
             return
         own = node.size
         text = f"rotation {fmt(_half_turn(node.own_turn))}deg"
@@ -1014,6 +1029,13 @@ class ScreenWriter:
             }
             if not changed or not isinstance(characters, str):
                 continue
+            if "fontSize" in changed and "lineHeight" not in values:
+                follows = _line_height_at(style, changed)
+                if follows:
+                    changed["lineHeight"] = (follows, None)
+            if "textDecoration" in changed and _plain_value(changed["textDecoration"]) is None:
+                was = str(_plain_value(base["textDecoration"])).partition(" (")[0]
+                changed["textDecoration"] = (f"no {was}", changed["textDecoration"][1])
             self._note_font({**base, **changed})
             phrase = "; ".join(_text_phrases(changed, whole={**base, **changed}))
             if shown and shown[-1][1] == start and shown[-1][2] == phrase:
@@ -1022,7 +1044,7 @@ class ScreenWriter:
                 shown.append((_units(characters, start, end), end, phrase))
         for text, end, phrase in shown:
             where = ""
-            if isinstance(characters, str) and characters.count(text) != 1:
+            if isinstance(characters, str) and characters.find(text, characters.find(text) + 1) >= 0:
                 length = len(text.encode("utf-16-le", "surrogatepass")) // 2
                 where = f" (characters {end - length + 1}–{end} of the string)"
             line.notes.append(f"{quote(text)}{where} → {phrase}")
@@ -1503,6 +1525,25 @@ def _text_phrases(values: dict[str, Any], whole: dict[str, Any] | None = None) -
     return phrases
 
 
+def _line_height_at(style: dict[str, Any], changed: dict[str, Any]) -> str | None:
+    """The line height a range gets when only its size is its own.
+
+    Figma stores an inherited line height once, in px for the size of the whole
+    text. One in px stays; one relative to the size has to be worked out again.
+    """
+
+    size, unit = float(changed["fontSize"][0]), style.get("lineHeightUnit")
+    if unit == "FONT_SIZE_%":
+        share = number(style.get("lineHeightPercentFontSize"))
+        return fmt(share * size / 100) if share is not None else None
+    if unit == "INTRINSIC_%":
+        height, whole = number(style.get("lineHeightPx")), number(style.get("fontSize"))
+        if height is None or not whole or "fontFamily" in changed:
+            return "normal"
+        return f"normal ({fmt(height * size / whole)})"
+    return None
+
+
 def _units(text: str, start: int, end: int) -> str:
     """A slice counted the way Figma counts, in UTF-16 units."""
 
@@ -1557,6 +1598,19 @@ def _paints(source: dict[str, Any], key: str) -> list[tuple[int, dict[str, Any]]
         if not paints and isinstance(source.get("backgroundColor"), dict):
             paints = [{"type": "SOLID", "color": source["backgroundColor"]}]
     return [(index, paint) for index, paint in visible_paints(paints) if _leaves_a_mark(paint)]
+
+
+def _area_fills(source: dict[str, Any]) -> list[tuple[str, list[Any]]]:
+    """The fills a vector gives to single areas of its outline, with their paths."""
+
+    table = source.get("fillOverrideTable")
+    if not isinstance(table, dict):
+        return []
+    return [
+        (f"fillOverrideTable.{index}.fills", item["fills"])
+        for index, item in table.items()
+        if isinstance(item, dict) and isinstance(item.get("fills"), list)
+    ]
 
 
 def _leaves_a_mark(paint: dict[str, Any]) -> bool:
@@ -1647,11 +1701,33 @@ def _painted(node: Node) -> list[Node]:
     return found
 
 
+def _touches(node: Node, drawing: list[Node]) -> bool:
+    """Whether a layer overlaps the area the parts of a drawing cover."""
+
+    rects = [item.rect for item in drawing if None not in item.rect]
+    if None in node.rect or not rects:
+        return True
+    x, y, width, height = node.rect
+    return (
+        x < max(left + wide for left, _, wide, _ in rects)
+        and y < max(top + high for _, top, _, high in rects)
+        and x + width > min(left for left, *_ in rects)
+        and y + height > min(top for _, top, *_ in rects)
+    )
+
+
 def _leaves(node: Node) -> list[Node]:
     if node.type in _OUTLINED or not node.drawn_children:
         return [node]
     own = [node] if _paints(node.source, "fills") or _stroke_widths(node.source) else []
     return own + [leaf for child in node.drawn_children for leaf in _leaves(child)]
+
+
+_DRAWING_KEYS = (
+    "arcData", "blendMode", "booleanOperation", "cornerRadius", "effects", "fillOverrideTable",
+    "fills", "individualStrokeWeights", "opacity", "rectangleCornerRadii", "rotation",
+    "strokeAlign", "strokeCap", "strokeDashes", "strokeJoin", "strokeWeight", "strokes",
+)
 
 
 def _drawing(node: Node) -> Any:
@@ -1676,9 +1752,7 @@ def _drawing(node: Node) -> Any:
         json.dumps(
             {
                 key: node.source.get(key)
-                for key in (
-                    "fills", "strokes", "strokeWeight", "effects", "opacity", "rotation"
-                )
+                for key in _DRAWING_KEYS
             },
             sort_keys=True,
         ),
@@ -1853,6 +1927,8 @@ def _reach(node: Node) -> tuple[float, float, float, float]:
     share = {"OUTSIDE": 1.0, "CENTER": 0.5}.get(str(node.source.get("strokeAlign")), 0.0)
     reach = [max(widths.values(), default=0.0) * share] * 4
     for _, effect in _drawn_effects(node):
+        if effect.get("type") == "LAYER_BLUR":
+            reach = [side + (number(effect.get("radius")) or 0.0) for side in reach]
         if effect.get("type") != "DROP_SHADOW":
             continue
         blur = (number(effect.get("radius")) or 0.0) + (number(effect.get("spread")) or 0.0)

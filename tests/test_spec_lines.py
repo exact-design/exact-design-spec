@@ -141,6 +141,28 @@ class WrongValueTest(LineTestCase):
         # The evidence can also give the size outright.
         self.assertIn("linear-gradient(", self.line({**node, "size": {"x": 80.0, "y": 61.0}}))
 
+    def test_a_box_under_a_rotated_parent_keeps_its_own_size(self) -> None:
+        def spec(width: float, height: float) -> str:
+            return self.spec(
+                shape(
+                    size={"x": width, "y": height},
+                    absoluteBoundingBox=box(100, 100, 56.56854, 56.56854),
+                ),
+                rotation=-math.pi / 4, size={"x": 200, "y": 200},
+                absoluteBoundingBox=box(0, 0, 282.84271, 282.84271),
+            )
+
+        self.assertIn("a 20×60 box turned with its parent", spec(20, 60))
+        self.assertIn("a 60×20 box turned with its parent", spec(60, 20))
+
+    def test_a_blur_that_is_cut_off_says_so(self) -> None:
+        blurred = shape(effects=[{"type": "LAYER_BLUR", "radius": 20, "visible": True}])
+        for clips in (True, False):
+            spec = self.spec(
+                blurred, absoluteBoundingBox=box(20, 30, 100, 50), clipsContent=clips
+            )
+            self.assertEqual("clips content" in spec.split("## Layers")[1], clips)
+
     def test_a_range_that_resets_a_setting_says_so(self) -> None:
         node = label(
             "1:2", "A\nB", paragraphIndent=9.0, paragraphSpacing=12.0,
@@ -157,7 +179,7 @@ class WrongValueTest(LineTestCase):
         self.assertIn("line-through; paragraph spacing 12; first-line indent 9", text)
         self.assertEqual(
             part,
-            '  "B" → weight 700; tracking 0; no underline; paragraph spacing 0; '
+            '  "B" → weight 700; tracking 0; no line-through; paragraph spacing 0; '
             "first-line indent 0",
         )
         export_design(self.root / "bundle", self.root / "spec.json", format="json")
@@ -385,6 +407,35 @@ class TextTest(LineTestCase):
             self.lines(node)[1], '  "no" (characters 4–5 of the string) → weight 700'
         )
 
+    def test_the_same_letters_in_a_row_say_which_ones(self) -> None:
+        for overrides, where in (([0, 1, 1], "2–3"), ([1, 1, 0], "1–2")):
+            node = label(
+                "1:2", "aaa", characterStyleOverrides=overrides,
+                styleOverrideTable={"1": {"fontWeight": 700}},
+            )
+            self.assertEqual(
+                self.lines(node)[-1],
+                f'  "aa" (characters {where} of the string) → weight 700',
+            )
+
+    def test_a_line_height_follows_the_size_of_its_range(self) -> None:
+        for unit, extra, expected in (
+            ("FONT_SIZE_%", {}, "size 28/42"),
+            ("PIXELS", {}, "size 28/21"),
+            ("INTRINSIC_%", {}, "size 28/normal (42)"),
+            ("INTRINSIC_%", {"fontFamily": "Rubik"}, "Rubik 500 size 28/normal"),
+        ):
+            with self.subTest(unit=unit, extra=extra):
+                node = label(
+                    "1:2", "AB", characterStyleOverrides=[0, 1],
+                    styleOverrideTable={"1": {"fontSize": 28, **extra}},
+                )
+                node["style"].update(
+                    fontSize=14, lineHeightPx=21, lineHeightUnit=unit,
+                    lineHeightPercentFontSize=150,
+                )
+                self.assertEqual(self.lines(node)[-1], f'  "B" → {expected}')
+
     def test_lists_and_truncation(self) -> None:
         node = label("1:2", "One\nTwo", lineTypes=["UNORDERED", "UNORDERED"], lineIndentations=[1, 1])
         node["style"].update(textTruncation="ENDING", maxLines=2)
@@ -466,6 +517,56 @@ class GraphicTest(LineTestCase):
         node = vector("1:2", fillGeometry=path, strokeGeometry=path)
         for options in ({}, {"all_properties": True}, {"format": "json"}):
             self.assertNotIn("M0 0L12", self.spec(node, options=options))
+
+
+    def test_a_color_of_one_area_counts(self) -> None:
+        def mark(node_id: str, color: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+            return vector(
+                node_id, fillOverrideTable={"1": {"fills": [color]}},
+                fillGeometry=[{"path": "M0 0L12 6Z", "windingRule": "NONZERO", "overrideID": 1}],
+                **overrides,
+            )
+
+        # Its only paint sits in the table.
+        self.assertEqual(
+            self.line(mark("1:2", BLUE, fills=[])),
+            "graphic 12×12 at (20, 30): #0000FF; export `1:2`",
+        )
+        # Same layer of the same component, but two pictures.
+        spec = self.spec(mark("I2:0;9:10", RED), mark("I2:1;9:10", BLUE))
+        self.assertIn("export `I2:0;9:10`", spec)
+        self.assertIn("export `I2:1;9:10`", spec)
+
+    def test_a_screen_and_a_box_beside_a_drawing_stay_out_of_it(self) -> None:
+        strokes = [
+            vector(f"2:{number}", absoluteBoundingBox=box(number * 12, 0, 12, 12))
+            for number in range(12)
+        ]
+        self.assertNotIn("export `1:1`", self.spec(*strokes))
+
+        def art(*extra: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "id": "3:1", "name": "Art", "type": "FRAME", "fills": [],
+                "absoluteBoundingBox": box(0, 0, 300, 300), "children": [*strokes, *extra],
+            }
+
+        under = shape("4:1", absoluteBoundingBox=box(0, 0, 144, 12))
+        self.assertIn("export `3:1`", self.spec(art(under)))
+        beside = shape("4:1", absoluteBoundingBox=box(0, 200, 100, 40), cornerRadius=8)
+        spec = self.spec(art(beside))
+        self.assertNotIn("export `3:1`", spec)
+        self.assertIn("100×40 at (0, 200): background #FF0000; radius 8", spec)
+
+    def test_text_used_as_a_mask_stays_text(self) -> None:
+        spec = self.spec(
+            {
+                "id": "3:1", "name": "Art", "type": "FRAME", "fills": [],
+                "absoluteBoundingBox": box(0, 0, 60, 20),
+                "children": [label("2:0", "Sale", isMask=True), vector("2:1")],
+            }
+        )
+        self.assertIn('text "Sale"', spec)
+        self.assertIn("⚠ not expressed: mask", spec)
 
 
 class ShorterTest(LineTestCase):
