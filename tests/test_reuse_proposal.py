@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import contextlib
 import io
 import tempfile
@@ -12,12 +10,10 @@ from typing import Any
 import exact_spec.reuse_proposal as reuse_proposal_module
 import exact_spec.slot_proposal as slot_proposal_module
 from exact_spec.cli import main
-
-# These tests drive verification commands, which the CLI locks in the
-# default extract mode (see exact_spec.mode). Unlock for this process.
-os.environ.setdefault("EXACT_SPEC_MODE", "verify")
 from exact_spec.reuse_proposal import propose_reuse
 from exact_spec.util import read_json, write_json
+
+from verify_mode import unlock_verify_mode
 
 
 def _text(node_id: str, value: str, **overrides: Any) -> dict[str, Any]:
@@ -28,6 +24,7 @@ def _text(node_id: str, value: str, **overrides: Any) -> dict[str, Any]:
 
 class ReuseProposalTest(unittest.TestCase):
     def setUp(self) -> None:
+        unlock_verify_mode(self)
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.bundle = self.root / "bundle"

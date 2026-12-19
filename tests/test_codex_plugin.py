@@ -343,6 +343,7 @@ exports.chromium = {
                     str(output),
                 ],
                 cwd=target,
+                env={**os.environ, "EXACT_SPEC_MODE": "verify"},
                 capture_output=True,
                 text=True,
                 check=False,

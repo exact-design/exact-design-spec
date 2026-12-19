@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import contextlib
 import io
 import tempfile
@@ -10,12 +8,10 @@ from pathlib import Path
 from typing import Any
 
 from exact_spec.cli import main
-
-# These tests drive verification commands, which the CLI locks in the
-# default extract mode (see exact_spec.mode). Unlock for this process.
-os.environ.setdefault("EXACT_SPEC_MODE", "verify")
 from exact_spec.slot_proposal import propose_slots
 from exact_spec.util import read_json, write_json
+
+from verify_mode import unlock_verify_mode
 
 
 LOCALES = ("ko", "en", "ja", "zh")
@@ -59,6 +55,7 @@ def _screen(
 
 class SlotProposalTest(unittest.TestCase):
     def setUp(self) -> None:
+        unlock_verify_mode(self)
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.bundle = self.root / "bundle"
