@@ -571,8 +571,29 @@ class GraphicTest(LineTestCase):
         # Its box, however it is drawn, says nothing new.
         for path in ("M0 0L12 0L12 12L0 12L0 0Z", "M0 0H12V12H0V0Z", "M12 12L0 12L0 0L12 0Z"):
             self.assertNotIn("outline", self.line(photo(path)))
-        for path in ("M0 0L12 0L12 12Z", "M0 0L12 12L0 12L12 0Z", "M0 0L12 0L12 6L0 12Z"):
+        for path in (
+            "M0 0L12 0L12 12Z", "M0 0L12 12L0 12L12 0Z", "M0 0L12 0L12 6L0 12Z",
+            "M0 0H12V12H0H12Z", "M0 0H12V12H0ZM3 3H9V9H3Z", "M0 0C12 0 12 0 12 12L0 12Z",
+        ):
             self.assertIn("outline path(", self.line(photo(path)))
+        # CSS takes one path. Two that do not touch can be one; others cannot be sure.
+        def pair(*paths: str) -> str:
+            return self.line(vector("1:2", fills=[IMAGE], fillGeometry=[
+                {"path": path, "windingRule": "NONZERO"} for path in paths
+            ]))
+
+        self.assertIn(
+            'outline path("M0 0L6 0L0 6ZM12 12L6 12L12 6Z")',
+            pair("M0 0L6 0L0 6Z", "M12 12L6 12L12 6Z"),
+        )
+        self.assertIn(
+            "⚠ not expressed: its outline, 2 paths that may overlap",
+            pair("M0 0L12 0L0 12Z", "M12 12L6 12L12 0Z"),
+        )
+        self.assertIn(
+            "⚠ not expressed: the lines its stroke follows",
+            self.line({**photo(wave), "strokes": [BLUE], "strokeWeight": 1.0}),
+        )
         # What cannot be said is said to be missing.
         self.assertIn("⚠ not expressed: its outline, which the evidence", self.line(photo(None)))
         long = self.line(photo("M0 0" + "L1 1" * 200 + "Z"))
@@ -605,7 +626,12 @@ class GraphicTest(LineTestCase):
         self.assertNotIn("drawn", self.line(whole))
         # Only a photo fills its box to the edges.
         icon = vector("1:2", absoluteRenderBounds=box(22, 32, 8, 8))
-        self.assertNotIn("drawn", self.line(icon))
+        self.assertNotIn("drawn", self.line(icon, clipsContent=True))
+        # But a drawing can be cut as well.
+        icon.update(
+            absoluteBoundingBox=box(0, -30, 100, 130), absoluteRenderBounds=box(0, 0, 100, 100)
+        )
+        self.assertIn("drawn 100×100 at (0, 0)", self.line(icon, clipsContent=True))
 
     def test_two_paints_on_a_line_say_which_is_on_top(self) -> None:
         rule = {
@@ -665,6 +691,58 @@ class GraphicTest(LineTestCase):
         self.assertIn("; width fill;", line)
         # The frame stretches, and the picture in it does not.
         self.assertEqual(len(wrapped("FILL", "FIXED")), 2)
+
+    def test_a_frame_that_stretches_around_a_graphic_is_not_the_graphic(self) -> None:
+        def framed(outer: str, inner: str) -> list[str]:
+            same = {"absoluteBoundingBox": box(20, 30, 80, 80), "layoutSizingVertical": "FIXED"}
+            return self.lines(
+                frame_node(
+                    "1:2", name="Art", layoutMode="VERTICAL", fills=[], **same,
+                    layoutSizingHorizontal=outer,
+                    children=[vector("1:3", layoutSizingHorizontal=inner, **same)],
+                ),
+                layoutMode="VERTICAL",
+            )
+
+        [line] = framed("FILL", "FILL")
+        self.assertIn("width fill; export `1:2`", line)
+        frame, graphic = framed("FILL", "FIXED")
+        self.assertIn("width fill", frame)
+        self.assertIn("export `1:3`", graphic)
+        self.assertNotIn("fill", graphic)
+
+    def test_a_fixed_frame_between_two_that_fill_is_kept(self) -> None:
+        def sized(width: str, **more: Any) -> dict[str, Any]:
+            return {
+                "absoluteBoundingBox": box(20, 30, 80, 80), "layoutSizingVertical": "FIXED",
+                "layoutSizingHorizontal": width, **more,
+            }
+
+        inner = frame_node(
+            "1:3", name="Middle", **sized("FIXED", layoutMode="VERTICAL", fills=[]),
+            children=[text_node("1:4", "Hi", **sized("FILL"))],
+        )
+        outer = frame_node(
+            "1:2", name="Outer", **sized("FILL", layoutMode="VERTICAL", fills=[]), children=[inner]
+        )
+        frame, text = self.lines(outer, layoutMode="VERTICAL")
+        self.assertIn("width fill", frame)
+        self.assertIn("width fixed", text)
+
+    def test_the_sizing_of_a_text_without_evidence_is_open(self) -> None:
+        bundle = self.bundle(label("1:3", "Hi"))
+        for path in bundle.rglob("*.json"):
+            data = read_json(path)
+            screens = data.get("screens") if isinstance(data, dict) else None
+            for screen in [data, *(screens or [])] if isinstance(data, dict) else []:
+                for element in screen.get("elements") or [] if isinstance(screen, dict) else []:
+                    element.pop("figma", None)
+            write_json(path, data)
+        export_design(bundle, self.root / "old.md")
+        text = (self.root / "old.md").read_text(encoding="utf-8")
+        [line] = [item for item in text.splitlines() if 'text "Hi"' in item]
+        self.assertIn("sizing not recorded", line)
+        self.assertNotIn("fixed", line)
 
     def test_locked_proportions(self) -> None:
         def ratio(x: float, y: float) -> str:

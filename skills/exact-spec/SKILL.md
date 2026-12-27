@@ -79,7 +79,7 @@ Read the whole spec, starting with the explanation of its words and `Before you 
 
 - A `graphic` line is an icon, logo or illustration. The line has its place, size and colors, but not its shape. Get the file (below). Never draw it yourself from the name or the colors.
 - `image fill` has an `imageRef` but no picture. Ask for the image, or get the node id on that line as a PNG (below). With the original image, cut it to the `outline` if the line has one. A PNG of the layer is already cut, and covers the `drawn` area if the line has one, not the box.
-- `takes no room` on a border: in CSS, take the border's width off the padding, or draw the border as a box-shadow. Otherwise everything inside moves.
+- `takes no room` on a border: in CSS, draw the border as a box-shadow, or take its width off the padding where there is enough. Otherwise everything inside moves.
 - `⚠ not expressed` is a value Figma sent that has no CSS equivalent, such as a mask. Implement it by hand from the raw value on the line, or tell the user it is open.
 - `⚠ Unknown to this version` is a property newer than this tool, with its raw JSON. Check whether it changes the picture, and report it.
 - `⚠ Text that could not be read` is missing copy. Ask for it.

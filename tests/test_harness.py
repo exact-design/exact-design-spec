@@ -111,7 +111,7 @@ class HarnessTest(unittest.TestCase):
         spec = output.read_text(encoding="utf-8")
         self.assertIn("⚠ This screen has no REST evidence", spec)
         self.assertIn(
-            '- text "Exact copy" 60×24 at (10, 20): Pretendard 700 16/24; #112233\n', spec
+            '- text "Exact copy" 60×24 at (10, 20): Pretendard 700 16/24; #112233; sizing not recorded\n', spec
         )
         self.assertIn(
             '- frame "Email input" 80×30 at (10, 50): placeholder "Email address"\n', spec

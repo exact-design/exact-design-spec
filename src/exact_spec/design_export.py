@@ -555,8 +555,8 @@ _WORDS = {
     "border-room": (
         "`takes no room` on a border: padding and the layers inside are measured "
         "from the edge of the box, as if the border were drawn over it. A CSS "
-        "border pushes them in by its width: take that off the padding, or draw "
-        "the border as a box-shadow."
+        "border pushes them in by its width: draw it as a box-shadow instead, or "
+        "take its width off the padding where there is enough."
     ),
     "outline": (
         "`outline` on a shape is its edge as a CSS `clip-path`, in px from the "

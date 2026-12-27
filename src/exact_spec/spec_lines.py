@@ -205,6 +205,8 @@ class Line:
     children: list["Line"] = field(default_factory=list)
     closing: list[str] = field(default_factory=list)
     node: Node | None = None
+    # Width and height sizing once wrappers are merged into this line.
+    sizing: tuple[str, str] | None = None
 
     def text(self) -> str:
         head = " ".join(
@@ -476,7 +478,16 @@ class ScreenWriter:
         if max(width, height) <= ICON_SIDE:
             # Two icons side by side in a row are two controls, not one picture.
             return not (node.auto_layout and len(children) > 1)
-        return len(children) == 1 and self._is_graphic(children[0]) and _same_box(node, children[0])
+        return (
+            len(children) == 1
+            and self._is_graphic(children[0])
+            and _same_box(node, children[0])
+            # A frame that stretches around a picture that does not is two things.
+            and not any(
+                outer == "FILL" != inner
+                for outer, inner in zip(_sizing(node), _sizing(children[0]))
+            )
+        )
 
     # ---- graphics -----------------------------------------------------------
 
@@ -511,8 +522,10 @@ class ScreenWriter:
             drawn["x"] + drawn["width"] - x - width,
             drawn["y"] + drawn["height"] - y - height,
         )
-        # A drawing may leave the edges of its own box empty; a photo never does.
-        if max(past) > 0.5 or (line.kind != _GRAPHIC and min(past) < -0.5):
+        # A drawing may leave the edges of its own box empty by itself; a photo never does.
+        if max(past) > 0.5 or (
+            min(past) < -0.5 and (line.kind != _GRAPHIC or _is_cut(node))
+        ):
             self.words.add("drawn")
             line.phrases.append(
                 f"drawn {fmt(drawn['width'])}×{fmt(drawn['height'])} "
@@ -646,8 +659,11 @@ class ScreenWriter:
             token = bound.name(f"size.{side}", axis) if value == "FIXED" else None
             if token and line.kind != "text":
                 line.phrases.append(f"{axis} {token}")
-            elif value != _usual_sizing(line) and (node.recorded or value != "FIXED"):
+            elif value != _usual_sizing(line) and (node.recorded or line.kind != "text"):
                 line.phrases.append(f"{axis} {value.lower()}")
+        if line.kind == "text" and not node.recorded:
+            # Nothing printed would mean that it hugs.
+            line.phrases.append("sizing not recorded")
         if _ratio(source):
             self.words.add("ratio")
             line.phrases.append(_locked(_ratio(source), node.size))
@@ -863,19 +879,21 @@ class ScreenWriter:
         paths = [
             (" ".join(str(item.get("path") or "").split()), item.get("windingRule"))
             for item in node.source.get("outline") or []
+            if item.get("path")
         ]
-        if not any(path for path, _ in paths):
+        if not paths:
             self._warn(line, "its outline, which the evidence does not have")
-        elif not _is_box(paths, node.size):
-            text = ", ".join(
-                f"path({'evenodd, ' if rule == 'EVENODD' else ''}{quote(path)})"
-                for path, rule in paths
-            )
-            if len(text) > MAX_OUTLINE:
+        elif len(paths) > 1 or not _is_box(paths[0][0], node.size):
+            text = _one_path(paths)
+            if text is None:
+                self._warn(line, f"its outline, {len(paths)} paths that may overlap")
+            elif len(text) > MAX_OUTLINE:
                 self._warn(line, f"its outline, a path of {len(text)} characters")
             else:
                 self.words.add("outline")
                 line.phrases.append(f"outline {text}")
+        if _stroke_widths(node.source):
+            self._warn(line, "the lines its stroke follows, which can be more than its edge")
 
     def _stroke_ends(self, source: dict[str, Any], line: Line) -> None:
         """Caps and joins, where they are not the default and can be seen."""
@@ -1352,7 +1370,7 @@ class ScreenWriter:
         sizes = [
             # A picture that hugs its parts is as fixed as its file.
             "FIXED" if child.kind == _GRAPHIC and size == "HUG" else size
-            for size in _sizing(inner)
+            for size in child.sizing or _sizing(inner)
         ]
         merged = [
             outer if outer == "FIXED" and child.kind == _GRAPHIC else _joint_sizing(outer, size)
@@ -1368,7 +1386,9 @@ class ScreenWriter:
             f"{axis} {value.lower()}"
             for axis, value in zip(("width", "height"), merged)
             if value and value != _usual_sizing(child)
+            and (inner.recorded or child.kind != "text")
         ]
+        child.sizing = (str(merged[0]), str(merged[1]))
         # Placement is the wrapper's: it is the one its parent lays out.
         child.phrases = [
             *(phrase for phrase in kept if not phrase.startswith("pin ")),
@@ -1754,6 +1774,23 @@ def _arc(node: Node) -> tuple[float, float, float]:
     )
 
 
+def _is_cut(node: Node) -> bool:
+    """Whether a parent that clips ends before the layer's box does."""
+
+    x, y, width, height = node.rect
+    holder = node.parent
+    while holder is not None:
+        if holder.source.get("clipsContent") is True and None not in holder.rect:
+            left, top, wide, high = holder.rect
+            if (
+                x < left - 0.5 or y < top - 0.5
+                or x + width > left + wide + 0.5 or y + height > top + high + 0.5
+            ):
+                return True
+        holder = holder.parent
+    return False
+
+
 def _is_arc(node: Node) -> bool:
     start, end, hole = _arc(node)
     return abs(abs(end - start) - 2 * math.pi) > 1e-4 or bool(hole)
@@ -1767,16 +1804,15 @@ def _has_image(node: Node) -> bool:
     )
 
 
-def _is_box(paths: list[tuple[str, Any]], size: tuple[float, float] | None) -> bool:
-    """Whether an outline is nothing but the four edges of the layer's box."""
+def _corners(path: str) -> list[tuple[float, float]] | None:
+    """The points of an outline of absolute commands, control points included."""
 
-    if len(paths) != 1 or size is None or re.search(r"[^MLHVZ\d\s,.eE+-]", paths[0][0]):
-        return False
+    if re.search(r"[^MLHVCQZ\d\s,.eE+-]", path):
+        return None
     x = y = 0.0
-    last: tuple[Any, ...] | None = None
-    found = set()
-    for command, rest in re.findall(r"([MLHVZ])([^MLHVZ]*)", paths[0][0]):
-        values = [float(value) for value in re.findall(r"[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?", rest)]
+    found = []
+    for command, rest in re.findall(r"([MLHVCQZ])([^MLHVCQZ]*)", path):
+        values = [float(item) for item in re.findall(r"[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?", rest)]
         step = 1 if command in "HV" else 2
         for index in range(0, len(values) - step + 1, step):
             if command == "H":
@@ -1785,18 +1821,58 @@ def _is_box(paths: list[tuple[str, Any]], size: tuple[float, float] | None) -> b
                 y = values[index]
             else:
                 x, y = values[index : index + 2]
-            corner = tuple(
-                0 if abs(at) <= 0.01 else 1 if abs(at - side) <= 0.01 else None
-                for at, side in zip((x, y), size)
-            )
-            if None in corner:
-                return False
-            if last and corner[0] != last[0] and corner[1] != last[1]:
-                return False  # A diagonal.
-            last = corner
-            found.add(corner)
-    return len(found) == 4
+            found.append((x, y))
+    return found
 
+
+def _is_box(path: str, size: tuple[float, float] | None) -> bool:
+    """Whether an outline is nothing but the four edges of the layer's box."""
+
+    points = None if re.search(r"[CQ]|M.*M", path) else _corners(path)
+    if not points or size is None:
+        return False
+    corners: list[tuple[int, ...]] = []
+    for point in points:
+        near = [
+            [side for side, at in enumerate((0.0, length)) if abs(value - at) <= 0.01]
+            for value, length in zip(point, size)
+        ]
+        if not all(near):
+            return False
+        corner = tuple(sides[0] for sides in near)
+        if not corners or corner != corners[-1]:
+            corners.append(corner)
+    if len(corners) > 1 and corners[0] == corners[-1]:
+        corners.pop()
+    # Once around: every step, the closing one too, runs along an edge.
+    return len(corners) == len(set(corners)) == 4 and all(
+        one[0] == other[0] or one[1] == other[1]
+        for one, other in zip(corners, corners[1:] + corners[:1])
+    )
+
+
+def _one_path(paths: list[tuple[str, Any]]) -> str | None:
+    """Several outlines as one CSS `path()`, or None if that could fill other areas."""
+
+    boxes = []
+    for path, _ in paths:
+        points = _corners(path)
+        if not points:
+            if len(paths) == 1:
+                break
+            return None
+        across, down = zip(*points)
+        boxes.append((min(across), min(down), max(across), max(down)))
+    apart = all(
+        one[2] <= other[0] or other[2] <= one[0] or one[3] <= other[1] or other[3] <= one[1]
+        for index, one in enumerate(boxes)
+        for other in boxes[index + 1 :]
+    )
+    rules = {rule for _, rule in paths}
+    if not apart or len(rules) != 1:
+        return None
+    rule = "evenodd, " if rules == {"EVENODD"} else ""
+    return f"path({rule}{quote(''.join(path for path, _ in paths))})"
 
 def _painted(node: Node) -> list[Node]:
     """The layers whose own paint ends up in a drawing."""

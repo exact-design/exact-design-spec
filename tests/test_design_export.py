@@ -158,7 +158,7 @@ class DesignExportTest(unittest.TestCase):
         line = self._line(self._markdown(), "이름")
         self.assertEqual(
             line.strip(),
-            '- text "이름" 100×20 at (16, 60): 14; #111111 (color/text-primary)',
+            '- text "이름" 100×20 at (16, 60): 14; #111111 (color/text-primary); sizing not recorded',
         )
 
     def test_the_tree_is_nested_the_way_the_design_is(self) -> None:

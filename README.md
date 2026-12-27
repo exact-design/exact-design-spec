@@ -209,7 +209,7 @@ A property this version does not know, or cannot express, does not stop the expo
 **Before you start** lists what is not in the layer lines:
 
 - **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG in one request (a list of hundreds takes a few). You can also export them in Figma: select the layer, then *Export* in the right panel.
-- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. If the layer is not a box, the line also has its `outline` as an SVG path.
+- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. For a vector that is not a box, the line also has its `outline` as an SVG path; for a slice or a ring, its angles and hole.
 - **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
 - **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
 - **⚠ Text that could not be read.** Figma returned a text layer without its characters, so ask for that copy.
