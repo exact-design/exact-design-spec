@@ -474,20 +474,13 @@ class ScreenWriter:
             if item.children and item.type not in OUTLINED
         ):
             return False
+        if len(children) == 1 and _stretches_alone(node, children[0]):
+            return False
         width, height = node.rect[2] or 0, node.rect[3] or 0
         if max(width, height) <= ICON_SIDE:
             # Two icons side by side in a row are two controls, not one picture.
             return not (node.auto_layout and len(children) > 1)
-        return (
-            len(children) == 1
-            and self._is_graphic(children[0])
-            and _same_box(node, children[0])
-            # A frame that stretches around a picture that does not is two things.
-            and not any(
-                outer == "FILL" != inner
-                for outer, inner in zip(_sizing(node), _sizing(children[0]))
-            )
-        )
+        return len(children) == 1 and self._is_graphic(children[0]) and _same_box(node, children[0])
 
     # ---- graphics -----------------------------------------------------------
 
@@ -1360,6 +1353,8 @@ class ScreenWriter:
         inner = child.node
         if inner is None or inner.state != "drawn" or not _same_box(node, inner):
             return None
+        if child.kind == "text" and node.recorded and not inner.recorded:
+            return None
         # With one child of the same size there is no free space to share out.
         own = [
             phrase for phrase in line.phrases
@@ -1774,6 +1769,18 @@ def _arc(node: Node) -> tuple[float, float, float]:
     )
 
 
+def _stretches_alone(node: Node, child: Node) -> bool:
+    """A frame that fills its parent around a drawing of its size that does not follow."""
+
+    constraints = child.source.get("constraints")
+    constraints = constraints if isinstance(constraints, dict) else {}
+    return _same_box(node, child) and any(
+        outer == "FILL" != inner
+        and constraints.get(axis) not in ("SCALE", "LEFT_RIGHT", "TOP_BOTTOM")
+        for outer, inner, axis in zip(_sizing(node), _sizing(child), ("horizontal", "vertical"))
+    )
+
+
 def _is_cut(node: Node) -> bool:
     """Whether a parent that clips ends before the layer's box does."""
 
@@ -1787,6 +1794,16 @@ def _is_cut(node: Node) -> bool:
                 or x + width > left + wide + 0.5 or y + height > top + high + 0.5
             ):
                 return True
+            # Or the corner of the box lies outside the round corner of the parent.
+            for index, radius in enumerate(corner_radii(holder.source)):
+                radius = min(radius, wide / 2, high / 2)
+                right, bottom = index in (1, 2), index in (2, 3)
+                across = left + wide - x - width if right else x - left
+                down = top + high - y - height if bottom else y - top
+                if max(across, down) < radius and (
+                    math.hypot(radius - across, radius - down) > radius + 0.5
+                ):
+                    return True
         holder = holder.parent
     return False
 
@@ -1828,7 +1845,7 @@ def _corners(path: str) -> list[tuple[float, float]] | None:
 def _is_box(path: str, size: tuple[float, float] | None) -> bool:
     """Whether an outline is nothing but the four edges of the layer's box."""
 
-    points = None if re.search(r"[CQ]|M.*M", path) else _corners(path)
+    points = None if re.search(r"[CQ]|M.*M|Z.*[^Z\s]", path) else _corners(path)
     if not points or size is None:
         return False
     corners: list[tuple[int, ...]] = []

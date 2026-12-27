@@ -573,7 +573,7 @@ class GraphicTest(LineTestCase):
             self.assertNotIn("outline", self.line(photo(path)))
         for path in (
             "M0 0L12 0L12 12Z", "M0 0L12 12L0 12L12 0Z", "M0 0L12 0L12 6L0 12Z",
-            "M0 0H12V12H0H12Z", "M0 0H12V12H0ZM3 3H9V9H3Z", "M0 0C12 0 12 0 12 12L0 12Z",
+            "M0 0H12V12H0H12Z", "M0 0H12V12H0ZM3 3H9V9H3Z", "M0 0H12V12ZH0V12Z", "M0 0C12 0 12 0 12 12L0 12Z",
         ):
             self.assertIn("outline path(", self.line(photo(path)))
         # CSS takes one path. Two that do not touch can be one; others cannot be sure.
@@ -632,6 +632,11 @@ class GraphicTest(LineTestCase):
             absoluteBoundingBox=box(0, -30, 100, 130), absoluteRenderBounds=box(0, 0, 100, 100)
         )
         self.assertIn("drawn 100×100 at (0, 0)", self.line(icon, clipsContent=True))
+        icon.update(
+            absoluteBoundingBox=box(0, 0, 20, 20), absoluteRenderBounds=box(10, 10, 10, 10)
+        )
+        self.assertIn("drawn", self.line(icon, clipsContent=True, cornerRadius=50.0))
+        self.assertNotIn("drawn", self.line(icon, clipsContent=True, cornerRadius=1.0))
 
     def test_two_paints_on_a_line_say_which_is_on_top(self) -> None:
         rule = {
@@ -693,8 +698,8 @@ class GraphicTest(LineTestCase):
         self.assertEqual(len(wrapped("FILL", "FIXED")), 2)
 
     def test_a_frame_that_stretches_around_a_graphic_is_not_the_graphic(self) -> None:
-        def framed(outer: str, inner: str) -> list[str]:
-            same = {"absoluteBoundingBox": box(20, 30, 80, 80), "layoutSizingVertical": "FIXED"}
+        def framed(outer: str, inner: str, side: int = 80) -> list[str]:
+            same = {"absoluteBoundingBox": box(20, 30, side, side), "layoutSizingVertical": "FIXED"}
             return self.lines(
                 frame_node(
                     "1:2", name="Art", layoutMode="VERTICAL", fills=[], **same,
@@ -710,6 +715,7 @@ class GraphicTest(LineTestCase):
         self.assertIn("width fill", frame)
         self.assertIn("export `1:3`", graphic)
         self.assertNotIn("fill", graphic)
+        self.assertEqual(len(framed("FILL", "FIXED", side=24)), 2)
 
     def test_a_fixed_frame_between_two_that_fill_is_kept(self) -> None:
         def sized(width: str, **more: Any) -> dict[str, Any]:
@@ -729,15 +735,35 @@ class GraphicTest(LineTestCase):
         self.assertIn("width fill", frame)
         self.assertIn("width fixed", text)
 
-    def test_the_sizing_of_a_text_without_evidence_is_open(self) -> None:
-        bundle = self.bundle(label("1:3", "Hi"))
+    def test_a_recorded_frame_around_a_text_without_evidence_is_kept(self) -> None:
+        text = label("1:3", "Hi")
+        frame = frame_node(
+            "1:2", name="Wrap", fills=[], children=[text],
+            absoluteBoundingBox=text["absoluteBoundingBox"],
+        )
+        bundle = self.bundle(frame)
+        self.strip_evidence(bundle, "1:3")
+        export_design(bundle, self.root / "old.md")
+        lines = (self.root / "old.md").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(any('frame "Wrap"' in line for line in lines))
+        self.assertTrue(any("sizing not recorded" in line for line in lines))
+
+    def strip_evidence(self, bundle: Path, only: str | None = None) -> None:
+        """Take Figma's own properties out of a bundle, as before 1.0."""
+
         for path in bundle.rglob("*.json"):
             data = read_json(path)
-            screens = data.get("screens") if isinstance(data, dict) else None
-            for screen in [data, *(screens or [])] if isinstance(data, dict) else []:
+            if not isinstance(data, dict):
+                continue
+            for screen in [data, *(data.get("screens") or [])]:
                 for element in screen.get("elements") or [] if isinstance(screen, dict) else []:
-                    element.pop("figma", None)
+                    if only in (None, element.get("nodeId")):
+                        element.pop("figma", None)
             write_json(path, data)
+
+    def test_the_sizing_of_a_text_without_evidence_is_open(self) -> None:
+        bundle = self.bundle(label("1:3", "Hi"))
+        self.strip_evidence(bundle)
         export_design(bundle, self.root / "old.md")
         text = (self.root / "old.md").read_text(encoding="utf-8")
         [line] = [item for item in text.splitlines() if 'text "Hi"' in item]
