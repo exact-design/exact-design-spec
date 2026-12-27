@@ -43,7 +43,7 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
       - "Contact support" → weight 700; #7797F0
   - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
   - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
-  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside; radius 8
+  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside, takes no room; radius 8
     - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
     - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
   - same as above at (20, 460); texts: "Phone"; ids: `5:11`
@@ -209,7 +209,7 @@ exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-
 **Before you start** 에는 레이어 줄에 없는 것이 모여 있습니다.
 
 - **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없습니다. `collect-graphics` 가 요청 한 번(수백 개면 몇 번)으로 전부 SVG 로 받습니다. Figma 에서 직접 내보내도 됩니다(레이어를 고르고 오른쪽 패널의 *Export*).
-- **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다.
+- **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다. 네모가 아닌 레이어면 외곽선도 `outline` 뒤에 SVG path 로 적습니다.
 - **⚠ Properties unknown to this version.** Figma 가 이 버전이 전혀 모르는 속성을 돌려줬습니다. 레이어에 원본 JSON 을 200자까지 적습니다. 그림을 바꿀 수도, 아닐 수도 있습니다.
 - **⚠ Layers with a value this version cannot express.** 마스크나 채움 하나에만 걸린 blend mode 같은 값입니다. 레이어에 `⚠ not expressed:` 와 Figma 의 값을 적습니다. 하나하나 어떻게 할지 정하세요. 정하기 전에는 spec 이 완결된 것이 아닙니다.
 - **⚠ Text that could not be read.** Figma 가 글자 없이 돌려준 텍스트입니다. 그 문구는 따로 물어봐야 합니다.

@@ -306,7 +306,8 @@ NODE_LINES: dict[str, Phrase] = {
     "primaryAxisAlignItems": Phrase("justify space-between"),
     "primaryAxisSizingMode": Phrase("-width hug"),
     "relativeTransform": Phrase("rotation 90deg"),
-    "rotation": Phrase("rotation -85.94deg"),
+    "preserveRatio": Phrase("aspect ratio locked"),
+    "rotation": Phrase("rotation 85.94deg"),
     "scrollBehavior": Phrase("stays in place while the screen scrolls"),
     "sectionContentsHidden": Phrase("⚠ not expressed: the section hides its contents"),
     "size": Phrase(
@@ -322,6 +323,7 @@ NODE_LINES: dict[str, Phrase] = {
         row(strokes=[solid(0.0, 0.0, 0.0)], strokeWeight=1.0),
     ),
     "styleOverrideTable": Phrase('"H" → weight 700'),
+    "targetAspectRatio": Phrase("aspect ratio locked to 16:9"),
     "textTruncation": Phrase("cut off with an ellipsis"),
 }
 IN_THE_PICTURE = "part of the outline, which the exported file holds"
@@ -333,8 +335,6 @@ NODE_LEFT_OUT: dict[str, str] = {
     "strokeGeometry": IN_THE_PICTURE,
     "vectorNetwork": IN_THE_PICTURE,
     "vectorPaths": IN_THE_PICTURE,
-    "preserveRatio": "what the editor does on a resize; the size is printed",
-    "targetAspectRatio": "what the editor does on a resize; the size is printed",
     "strokeMiterAngle": "the corners of a box are 90 degrees at any miter angle",
 }
 
@@ -355,11 +355,11 @@ STYLE_LINES: dict[str, Phrase] = {
     "textAlignVertical": Phrase(
         "vertical-align middle", text(absoluteBoundingBox=box(0, 0, 100, 60))
     ),
+    # A text says it when it does not hug its letters.
+    "textAutoResize": Phrase("-height fixed"),
     "textTruncation": Phrase("cut off with an ellipsis"),
 }
-STYLE_LEFT_OUT: dict[str, str] = {
-    "textAutoResize": "how the editor sizes the box; the size is printed",
-}
+STYLE_LEFT_OUT: dict[str, str] = {}
 
 PAINT_LINES: dict[str, Phrase] = {
     "blendMode": Phrase("⚠ not expressed: fill blend mode MULTIPLY"),

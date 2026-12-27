@@ -16,10 +16,12 @@ from typing import Any, Iterable
 
 from .css_values import css_color, fine, fmt, paint_opacity, unrotated_size
 from .figma_values import number
-from .spec_properties import NON_VISUAL_KEYS, OUTLINE_KEYS, variable_aliases
+from .spec_properties import NON_VISUAL_KEYS, OUTLINE_KEYS, variable_aliases, visible_paints
 
 
 CORNERS = ("TOP_LEFT", "TOP_RIGHT", "BOTTOM_RIGHT", "BOTTOM_LEFT")
+# Layers whose form is a path and not their box.
+OUTLINED = frozenset({"VECTOR", "BOOLEAN_OPERATION", "STAR", "REGULAR_POLYGON"})
 
 
 # ---- what each node keeps for the spec ---------------------------------------
@@ -36,10 +38,12 @@ _DROPPED_KEYS = (
 def spec_source(node: dict[str, Any], root_box: Any) -> dict[str, Any]:
     """A node's own Figma properties, verbatim, for the bundle.
 
-    Left out: its children, metadata, and vector outlines, which the spec never
-    prints and which are most of a file. `renderBox` is what Figma paints for
-    the node, moved to screen coordinates; null means it paints nothing.
-    `fillAreas` says which entry of `fillOverrideTable` paints each area.
+    Left out: its children, metadata, and vector outlines, which are most of a
+    file. The exported picture has those. `outline` keeps the one of a layer
+    filled with an image, which is not among the graphics to export; null means
+    the evidence has none. `renderBox` is what Figma paints for the node, moved
+    to screen coordinates; null means it paints nothing. `fillAreas` says which
+    entry of `fillOverrideTable` paints each area.
     """
 
     source = {key: value for key, value in node.items() if key not in _DROPPED_KEYS}
@@ -52,10 +56,27 @@ def spec_source(node: dict[str, Any], root_box: Any) -> dict[str, Any]:
         source["fillAreas"] = [
             area.get("overrideID") for area in areas if isinstance(area, dict)
         ] if isinstance(areas, list) else None
+    if node.get("type") in OUTLINED and any(
+        is_picture(paint)
+        for key in ("fills", "strokes")
+        for _, paint in visible_paints(node.get(key))
+    ):
+        paths = node.get("fillGeometry")
+        source["outline"] = [
+            {"path": item.get("path"), "windingRule": item.get("windingRule")}
+            for item in paths
+            if isinstance(item, dict)
+        ] if isinstance(paths, list) else None
     painted = node.get("absoluteRenderBounds", "")
     if painted is None or isinstance(painted, dict):
         source["renderBox"] = _relative_box(painted, root_box)
     return source
+
+
+def is_picture(paint: dict[str, Any]) -> bool:
+    """A paint that is neither a color nor a gradient: an image, a video, a pattern."""
+
+    return paint.get("type") != "SOLID" and not paint.get("gradientStops")
 
 
 def _relative_box(box: Any, root_box: Any) -> dict[str, float] | None:
@@ -99,6 +120,12 @@ class Node:
     @property
     def drawn_children(self) -> list["Node"]:
         return [child for child in self.children if child.state == "drawn"]
+
+    @property
+    def recorded(self) -> bool:
+        """Whether `source` is what Figma said, and not read back from CSS."""
+
+        return self.held is self.source
 
     @property
     def auto_layout(self) -> bool:
@@ -340,8 +367,8 @@ def source_from_style(element: dict[str, Any]) -> dict[str, Any]:
 def _read_rotation(node: Node) -> None:
     """Clockwise degrees, from the matrix when there is one.
 
-    Without one there is only `rotation`: radians, counted the other way round
-    from CSS, and against the parent.
+    Without one there is only `rotation`: radians against the parent, in the
+    direction of CSS. (Figma's plugin API counts the other way round.)
     """
 
     inherited = node.parent.turned if node.parent else 0.0
@@ -360,7 +387,7 @@ def _read_rotation(node: Node) -> None:
     else:
         radians = number(node.source.get("rotation")) or 0.0
         if abs(radians) <= 2 * math.pi + 1e-6:
-            node.own_turn = -math.degrees(radians)
+            node.own_turn = math.degrees(radians)
     if abs(node.own_turn) < 1e-4:
         node.own_turn = 0.0
     node.turned = inherited + node.own_turn

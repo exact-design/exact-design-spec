@@ -542,8 +542,8 @@ _HOW_TO_READ = (
 )
 _DEFAULTS = (
     "Not printed, because it is the default: a fixed width or height (the size "
-    "says it), `align` and `justify` start, and gap, padding, radius or tracking "
-    "of 0."
+    "says it), but on a text one that hugs it; `align` and `justify` start; and "
+    "gap, padding, radius or tracking of 0."
 )
 # Said only when the word is used in this document.
 _WORDS = {
@@ -552,9 +552,19 @@ _WORDS = {
         "everything in it, moved to the new position. `texts` and `ids` after it "
         "replace the strings and node ids inside, in order."
     ),
-    "border-in-flow": (
-        "A border takes no room in Figma: padding is measured from the outer edge "
-        "of the box, as if the border were drawn over it."
+    "border-room": (
+        "`takes no room` on a border: padding and the layers inside are measured "
+        "from the edge of the box, as if the border were drawn over it. A CSS "
+        "border pushes them in by its width: take that off the padding, or draw "
+        "the border as a box-shadow."
+    ),
+    "outline": (
+        "`outline` on a shape is its edge as a CSS `clip-path`, in px from the "
+        "top-left corner of the layer before any rotation. A PNG of the layer "
+        "already has it."
+    ),
+    "ratio": (
+        "`aspect ratio locked`: when one side is resized, the other follows."
     ),
     "rotation": (
         "`rotation` is in CSS degrees. The size and position in front of it are "
@@ -566,8 +576,9 @@ _WORDS = {
     ),
     "list": "The markers of a bullet or numbered list are not part of the string.",
     "drawn": (
-        "`drawn W×H at (x, y)` on a graphic is the area its picture covers when "
-        "that is larger than the layer, for example because of a shadow."
+        "`drawn W×H at (x, y)` is the area the exported picture of a layer covers "
+        "when that is not its box, for example because of a shadow or because a "
+        "parent cuts it off."
     ),
 }
 

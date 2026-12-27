@@ -45,11 +45,13 @@ from .spec_properties import (
 )
 from .spec_tree import (
     CORNERS,
+    OUTLINED,
     Bindings,
     Node,
     bound_value,
     build_tree,
     corner_radii,
+    is_picture,
     scalar,
     variable_kind,
 )
@@ -76,7 +78,6 @@ _KINDS = {
     "TEXT": "text",
     "VECTOR": "graphic",
 }
-_OUTLINED = frozenset({"VECTOR", "BOOLEAN_OPERATION", "STAR", "REGULAR_POLYGON"})
 _GRAPHIC = "graphic"
 # Names Figma gives a layer by itself. They say nothing the line does not.
 _GENERIC_NAME = re.compile(
@@ -126,6 +127,8 @@ GRID_KEYS = frozenset(
 )
 
 MAX_RAW = 200
+# A longer outline is a drawing nobody would copy out of a document.
+MAX_OUTLINE = 600
 # A container of nothing but graphics is one picture when it is icon-sized, or
 # when it has so many parts that nobody would export them one by one.
 ICON_SIDE = 64
@@ -436,7 +439,7 @@ class ScreenWriter:
     def _judge_graphic(self, node: Node) -> bool:
         if node.state != "drawn" or _has_image(node) or node.source.get("isMask"):
             return False
-        if node.type in _OUTLINED:
+        if node.type in OUTLINED:
             return not _is_straight_line(node)
         if node.type == "ELLIPSE":
             return _is_arc(node)
@@ -466,7 +469,7 @@ class ScreenWriter:
         if any(
             self._own_paint(item)
             for item in node.walk()
-            if item.children and item.type not in _OUTLINED
+            if item.children and item.type not in OUTLINED
         ):
             return False
         width, height = node.rect[2] or 0, node.rect[3] or 0
@@ -493,20 +496,28 @@ class ScreenWriter:
         if phrase:
             line.phrases.append(phrase)
         line.phrases.extend(_distinct(strokes))
+        self._picture_area(node, line)
+
+    def _picture_area(self, node: Node, line: Line) -> None:
+        """What the exported file covers, where that is not the layer's box."""
+
         drawn = node.source.get("renderBox")
-        if isinstance(drawn, dict) and None not in node.rect:
-            x, y, width, height = node.rect
-            if (
-                drawn["x"] < x - 0.5
-                or drawn["y"] < y - 0.5
-                or drawn["x"] + drawn["width"] > x + width + 0.5
-                or drawn["y"] + drawn["height"] > y + height + 0.5
-            ):
-                self.words.add("drawn")
-                line.phrases.append(
-                    f"drawn {fmt(drawn['width'])}×{fmt(drawn['height'])} "
-                    f"{place((drawn['x'], drawn['y']))}"
-                )
+        if not isinstance(drawn, dict) or None in node.rect:
+            return
+        x, y, width, height = node.rect
+        past = (
+            x - drawn["x"],
+            y - drawn["y"],
+            drawn["x"] + drawn["width"] - x - width,
+            drawn["y"] + drawn["height"] - y - height,
+        )
+        # A drawing may leave the edges of its own box empty; a photo never does.
+        if max(past) > 0.5 or (line.kind != _GRAPHIC and min(past) < -0.5):
+            self.words.add("drawn")
+            line.phrases.append(
+                f"drawn {fmt(drawn['width'])}×{fmt(drawn['height'])} "
+                f"{place((drawn['x'], drawn['y']))}"
+            )
 
     def _picture_colors(
         self, node: Node, bound: Bindings, key: str, line: Line
@@ -602,8 +613,6 @@ class ScreenWriter:
                 line.phrases.append("first child on top")
             if source.get("strokesIncludedInLayout") is True and _stroke_widths(source):
                 line.phrases.append("border takes layout space")
-            elif _stroke_widths(source):
-                self.words.add("border-in-flow")
         factor = number(source.get("uniformScaleFactor"))
         if factor is not None and abs(factor - 1) > 1e-6 and _has_spacing(node):
             self._warn(
@@ -632,21 +641,16 @@ class ScreenWriter:
         absolute = source.get("layoutPositioning") == "ABSOLUTE"
         if absolute and node.parent and node.parent.auto_layout:
             line.phrases.append("absolute")
-        if line.kind != _GRAPHIC:
-            across, down = _sizing(node)
-            if line.kind == "text":
-                if across == "FILL":
-                    line.phrases.append("width fill")
-                elif across == "FIXED" and _wraps(node):
-                    line.phrases.append("width fixed")
-                if down == "FILL":
-                    line.phrases.append("height fill")
-            else:
-                for axis, value, side in (("width", across, "x"), ("height", down, "y")):
-                    if value != "FIXED":
-                        line.phrases.append(f"{axis} {value.lower()}")
-                    elif bound.name(f"size.{side}", axis):
-                        line.phrases.append(f"{axis} {bound.name(f'size.{side}', axis)}")
+        across, down = _sizing(node)
+        for axis, value, side in (("width", across, "x"), ("height", down, "y")):
+            token = bound.name(f"size.{side}", axis) if value == "FIXED" else None
+            if token and line.kind != "text":
+                line.phrases.append(f"{axis} {token}")
+            elif value != _usual_sizing(line) and (node.recorded or value != "FIXED"):
+                line.phrases.append(f"{axis} {value.lower()}")
+        if _ratio(source):
+            self.words.add("ratio")
+            line.phrases.append(_locked(_ratio(source), node.size))
         for key, word in (
             ("minWidth", "min-width"), ("maxWidth", "max-width"),
             ("minHeight", "min-height"), ("maxHeight", "max-height"),
@@ -696,13 +700,17 @@ class ScreenWriter:
         if line.kind == "line":
             widths = _stroke_widths(node.source)
             weight = fmt(max(widths.values())) if widths else ""
-            for text in self._paint_texts(node, line, bound, "strokes"):
-                line.phrases.append(f"{weight} {_dashes(node.source)} {text}")
+            texts = self._paint_texts(node, line, bound, "strokes")
+            if texts:
+                line.phrases.append(f"{weight} {_dashes(node.source)} {_stacked(texts)}")
             if weight:
                 self._stroke_ends(node.source, line)
         else:
             self._fills(node, line, bound, "background")
             self._border(node, line, bound)
+            self._outline(node, line)
+            if not node.drawn_children and _has_image(node):
+                self._picture_area(node, line)
             self._radius(node, line, bound)
         if node.source.get("clipsContent") is True and _clip_shows(node):
             line.phrases.append("clips content")
@@ -714,11 +722,7 @@ class ScreenWriter:
             prefix = "" if single.startswith("image fill") or not word else f"{word} "
             line.phrases.append(prefix + single)
         elif texts:
-            listed = ", ".join(
-                f"{'top' if index == 0 else 'below'} {text}"
-                for index, text in enumerate(texts)
-            )
-            line.phrases.append(f"{word or 'color'} {listed}")
+            line.phrases.append(f"{word or 'color'} {_stacked(texts)}")
 
     def _paint_texts(
         self, node: Node, line: Line, bound: Bindings, key: str,
@@ -833,11 +837,45 @@ class ScreenWriter:
         else:
             width = f"border {' '.join(named[side] for side in sides)}"
         align = str(source.get("strokeAlign") or "INSIDE").lower()
-        paint = texts[0] if len(texts) == 1 else ", ".join(
-            f"{'top' if index == 0 else 'below'} {text}" for index, text in enumerate(texts)
-        )
-        line.phrases.append(f"{width} {_dashes(source)} {paint} {align}")
+        if node.drawn_children and source.get("strokesIncludedInLayout") is not True:
+            # Said here and not only at the top: a CSS border moves what is inside.
+            self.words.add("border-room")
+            align += ", takes no room"
+        line.phrases.append(f"{width} {_dashes(source)} {_stacked(texts)} {align}")
         self._stroke_ends(source, line)
+
+    def _outline(self, node: Node, line: Line) -> None:
+        """The form of a layer that is not its box and not among the graphics."""
+
+        if node.type == "ELLIPSE" and _is_arc(node):
+            start, end, hole = _arc(node)
+            text = (
+                f"only the slice from {fmt(math.degrees(start))}deg to "
+                f"{fmt(math.degrees(end))}deg, clockwise from 3 o'clock"
+            )
+            if abs(abs(end - start) - 2 * math.pi) <= 1e-4:
+                text = "a ring"
+            if hole:
+                text += f", with a hole of {fine(hole * 100)}% of the radius"
+            line.phrases.append(text)
+        if node.type not in OUTLINED or not _has_image(node):
+            return
+        paths = [
+            (" ".join(str(item.get("path") or "").split()), item.get("windingRule"))
+            for item in node.source.get("outline") or []
+        ]
+        if not any(path for path, _ in paths):
+            self._warn(line, "its outline, which the evidence does not have")
+        elif not _is_box(paths, node.size):
+            text = ", ".join(
+                f"path({'evenodd, ' if rule == 'EVENODD' else ''}{quote(path)})"
+                for path, rule in paths
+            )
+            if len(text) > MAX_OUTLINE:
+                self._warn(line, f"its outline, a path of {len(text)} characters")
+            else:
+                self.words.add("outline")
+                line.phrases.append(f"outline {text}")
 
     def _stroke_ends(self, source: dict[str, Any], line: Line) -> None:
         """Caps and joins, where they are not the default and can be seen."""
@@ -1311,24 +1349,26 @@ class ScreenWriter:
         ]
         if own or inner.source.get("layoutPositioning") == "ABSOLUTE":
             return None
-        if child.kind != _GRAPHIC:
-            outer, sizes = _sizing(node), _sizing(inner)
-            merged = [_joint_sizing(*pair) for pair in zip(outer, sizes)]
-            if None in merged:
-                return None
-            kept = [
-                phrase for phrase in child.phrases
-                if not re.match(r"(width|height) (fill|hug|fixed)$", phrase)
-            ]
-            extra = [
-                f"{axis} {value.lower()}"
-                for axis, value in zip(("width", "height"), merged)
-                if value != "FIXED" and not (child.kind == "text" and value == "HUG")
-            ]
-            if child.kind == "text" and merged[0] == "FIXED" and _wraps(inner):
-                extra.insert(0, "width fixed")
-        else:
-            kept, extra = list(child.phrases), []
+        sizes = [
+            # A picture that hugs its parts is as fixed as its file.
+            "FIXED" if child.kind == _GRAPHIC and size == "HUG" else size
+            for size in _sizing(inner)
+        ]
+        merged = [
+            outer if outer == "FIXED" and child.kind == _GRAPHIC else _joint_sizing(outer, size)
+            for outer, size in zip(_sizing(node), sizes)
+        ]
+        if None in merged:
+            return None
+        kept = [
+            phrase for phrase in child.phrases
+            if not re.match(r"(width|height) (fill|hug|fixed)$", phrase)
+        ]
+        extra = [
+            f"{axis} {value.lower()}"
+            for axis, value in zip(("width", "height"), merged)
+            if value and value != _usual_sizing(child)
+        ]
         # Placement is the wrapper's: it is the one its parent lays out.
         child.phrases = [
             *(phrase for phrase in kept if not phrase.startswith("pin ")),
@@ -1662,6 +1702,16 @@ def _drawn_effects(node: Node) -> list[tuple[int, dict[str, Any]]]:
     ]
 
 
+def _stacked(texts: list[str]) -> str:
+    """Paints over each other, the one on top first."""
+
+    if len(texts) == 1:
+        return texts[0]
+    return ", ".join(
+        f"{'below' if index else 'top'} {text}" for index, text in enumerate(texts)
+    )
+
+
 def _dashes(source: dict[str, Any]) -> str:
     dashes = source.get("strokeDashes")
     if not isinstance(dashes, list) or not dashes:
@@ -1691,22 +1741,61 @@ def _looks_unturned(node: Node) -> bool:
     )
 
 
-def _is_arc(node: Node) -> bool:
+def _arc(node: Node) -> tuple[float, float, float]:
+    """Start and end in radians, and the hole as a share of the radius."""
+
     arc = node.source.get("arcData")
-    if not isinstance(arc, dict):
-        return False
-    start = number(arc.get("startingAngle")) or 0.0
+    arc = arc if isinstance(arc, dict) else {}
     end = number(arc.get("endingAngle"))
-    end = 2 * math.pi if end is None else end
-    return abs(abs(end - start) - 2 * math.pi) > 1e-4 or bool(number(arc.get("innerRadius")))
+    return (
+        number(arc.get("startingAngle")) or 0.0,
+        2 * math.pi if end is None else end,
+        number(arc.get("innerRadius")) or 0.0,
+    )
+
+
+def _is_arc(node: Node) -> bool:
+    start, end, hole = _arc(node)
+    return abs(abs(end - start) - 2 * math.pi) > 1e-4 or bool(hole)
 
 
 def _has_image(node: Node) -> bool:
     return any(
-        paint.get("type") not in ("SOLID",) and not paint.get("gradientStops")
+        is_picture(paint)
         for key in ("fills", "strokes")
         for _, paint in _paints(node.source, key)
     )
+
+
+def _is_box(paths: list[tuple[str, Any]], size: tuple[float, float] | None) -> bool:
+    """Whether an outline is nothing but the four edges of the layer's box."""
+
+    if len(paths) != 1 or size is None or re.search(r"[^MLHVZ\d\s,.eE+-]", paths[0][0]):
+        return False
+    x = y = 0.0
+    last: tuple[Any, ...] | None = None
+    found = set()
+    for command, rest in re.findall(r"([MLHVZ])([^MLHVZ]*)", paths[0][0]):
+        values = [float(value) for value in re.findall(r"[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?", rest)]
+        step = 1 if command in "HV" else 2
+        for index in range(0, len(values) - step + 1, step):
+            if command == "H":
+                x = values[index]
+            elif command == "V":
+                y = values[index]
+            else:
+                x, y = values[index : index + 2]
+            corner = tuple(
+                0 if abs(at) <= 0.01 else 1 if abs(at - side) <= 0.01 else None
+                for at, side in zip((x, y), size)
+            )
+            if None in corner:
+                return False
+            if last and corner[0] != last[0] and corner[1] != last[1]:
+                return False  # A diagonal.
+            last = corner
+            found.add(corner)
+    return len(found) == 4
 
 
 def _painted(node: Node) -> list[Node]:
@@ -1750,7 +1839,7 @@ def _touches(node: Node, drawing: list[Node]) -> bool:
 
 
 def _leaves(node: Node) -> list[Node]:
-    if node.type in _OUTLINED or not node.drawn_children:
+    if node.type in OUTLINED or not node.drawn_children:
         return [node]
     own = [node] if _paints(node.source, "fills") or _stroke_widths(node.source) else []
     return own + [leaf for child in node.drawn_children for leaf in _leaves(child)]
@@ -1825,20 +1914,38 @@ def _side_sizing(node: Node, *, horizontal: bool) -> str:
     return "FIXED"
 
 
+def _usual_sizing(line: Line) -> str:
+    """The sizing that goes without saying: a box is fixed, a text hugs."""
+
+    return "HUG" if line.kind == "text" else "FIXED"
+
+
+def _ratio(source: dict[str, Any]) -> tuple[float, float] | bool:
+    """The proportions the layer keeps when it is resized; True if they are its own."""
+
+    ratio = source.get("targetAspectRatio")
+    if isinstance(ratio, dict):
+        width, height = number(ratio.get("x")), number(ratio.get("y"))
+        if width and height:
+            return width, height
+    return source.get("preserveRatio") is True
+
+
+def _locked(ratio: tuple[float, float] | bool, size: tuple[float, float] | None) -> str:
+    text = "aspect ratio locked"
+    if isinstance(ratio, tuple) and not (
+        size and math.isclose(ratio[0] * size[1], ratio[1] * size[0], rel_tol=0.005)
+    ):
+        text += f" to {fmt(ratio[0])}:{fmt(ratio[1])}"
+    return text
+
+
 def _joint_sizing(outer: str, inner: str) -> str | None:
     """The sizing of a wrapper and its only child read as one box."""
 
     if outer == inner or inner == "FILL":
         return outer
     return inner if outer == "HUG" else None
-
-
-def _wraps(node: Node) -> bool:
-    """More than one line high, so the width decides where the text breaks."""
-
-    height = node.rect[3]
-    line = number((node.source.get("style") or {}).get("lineHeightPx"))
-    return bool(height and line and height > line * 1.5)
 
 
 def _pins(node: Node) -> str:

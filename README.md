@@ -43,7 +43,7 @@ Part of the tool's own output for a small made-up screen:
       - "Contact support" → weight 700; #7797F0
   - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
   - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
-  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside; radius 8
+  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside, takes no room; radius 8
     - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
     - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
   - same as above at (20, 460); texts: "Phone"; ids: `5:11`
@@ -209,7 +209,7 @@ A property this version does not know, or cannot express, does not stop the expo
 **Before you start** lists what is not in the layer lines:
 
 - **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG in one request (a list of hundreds takes a few). You can also export them in Figma: select the layer, then *Export* in the right panel.
-- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded.
+- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. If the layer is not a box, the line also has its `outline` as an SVG path.
 - **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
 - **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
 - **⚠ Text that could not be read.** Figma returned a text layer without its characters, so ask for that copy.

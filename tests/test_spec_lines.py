@@ -26,6 +26,9 @@ RED, BLUE = solid(1.0, 0.0, 0.0), solid(0.0, 0.0, 1.0)
 WHITE, BLACK = rgba(1, 1, 1), rgba(0, 0, 0)
 
 
+IMAGE = {"type": "IMAGE", "imageRef": "abc", "scaleMode": "FILL"}
+
+
 def alias(number: int) -> dict[str, str]:
     return {"type": "VARIABLE_ALIAS", "id": f"VariableID:{number}:1"}
 
@@ -123,7 +126,7 @@ class WrongValueTest(LineTestCase):
         css = "linear-gradient(116.57deg, #000000 0%, #FFFFFF 100%)"
         self.assertIn(css, self.line(flat))
         turned = shape(
-            absoluteBoundingBox=box(0, 0, 100, 200), fills=fills, rotation=-math.pi / 2
+            absoluteBoundingBox=box(0, 0, 100, 200), fills=fills, rotation=math.pi / 2
         )
         self.assertIn(f"background {css}; rotation 90deg of a 200×100 box", self.line(turned))
         export_design(self.root / "bundle", self.root / "spec.json", format="json")
@@ -195,7 +198,8 @@ class WrongValueTest(LineTestCase):
             self.lines(node),
             [
                 'text "Sign up" 60×20 at (20, 30): Pretendard 500 14/22.4; '
-                "tracking -0.35; #FFFFFF; underline (color not in REST data)"
+                "tracking -0.35; #FFFFFF; underline (color not in REST data); "
+                "width fixed; height fixed"
             ],
         )
 
@@ -378,7 +382,8 @@ class TextTest(LineTestCase):
         )
         self.assertEqual(
             self.line(node),
-            'text "Hi" 60×20 at (20, 30): Pretendard 500 14/normal (16.8); #FFFFFF',
+            'text "Hi" 60×20 at (20, 30): Pretendard 500 14/normal (16.8); #FFFFFF; '
+            "width fixed; height fixed",
         )
 
     def test_alignment_only_where_it_shows(self) -> None:
@@ -547,6 +552,146 @@ class GraphicTest(LineTestCase):
         for options in ({}, {"all_properties": True}, {"format": "json"}):
             self.assertNotIn("M0 0L12", self.spec(node, options=options))
 
+    def test_the_outline_of_a_photo_is_printed(self) -> None:
+        """An image is no graphic to export, so nothing else would tell its form."""
+
+        def photo(path: str | None, **overrides: Any) -> dict[str, Any]:
+            geometry = {} if path is None else {
+                "fillGeometry": [{"path": path, "windingRule": "NONZERO", **overrides}]
+            }
+            return vector("1:2", fills=[IMAGE], **geometry)
+
+        wave = "M0 0L12 0L12 8C8 12 4 6 0 12Z"
+        text = self.spec(photo(wave))
+        self.assertIn(f'image fill cover (imageRef abc); outline path("{wave}"); `1:2`', text)
+        self.assertIn("`outline` on a shape is its edge", text)
+        self.assertIn(
+            f'outline path(evenodd, "{wave}")', self.line(photo(wave, windingRule="EVENODD"))
+        )
+        # Its box, however it is drawn, says nothing new.
+        for path in ("M0 0L12 0L12 12L0 12L0 0Z", "M0 0H12V12H0V0Z", "M12 12L0 12L0 0L12 0Z"):
+            self.assertNotIn("outline", self.line(photo(path)))
+        for path in ("M0 0L12 0L12 12Z", "M0 0L12 12L0 12L12 0Z", "M0 0L12 0L12 6L0 12Z"):
+            self.assertIn("outline path(", self.line(photo(path)))
+        # What cannot be said is said to be missing.
+        self.assertIn("⚠ not expressed: its outline, which the evidence", self.line(photo(None)))
+        long = self.line(photo("M0 0" + "L1 1" * 200 + "Z"))
+        self.assertIn("⚠ not expressed: its outline, a path of", long)
+        self.assertNotIn("L1 1", long)
+
+    def test_the_slice_of_a_round_photo_is_printed(self) -> None:
+        def photo(start: float, end: float, hole: float) -> str:
+            arc = {"startingAngle": start, "endingAngle": end, "innerRadius": hole}
+            return self.line(shape(kind="ELLIPSE", fills=[IMAGE], arcData=arc))
+
+        self.assertNotIn("slice", photo(0.0, 2 * math.pi, 0.0))
+        self.assertIn(
+            "only the slice from 0deg to 90deg, clockwise from 3 o'clock; `1:2`",
+            photo(0.0, math.pi / 2, 0.0),
+        )
+        self.assertIn(
+            "to 90deg, clockwise from 3 o'clock, with a hole of 60% of the radius",
+            photo(0.0, math.pi / 2, 0.6),
+        )
+        self.assertIn("a ring, with a hole of 60% of the radius", photo(0.0, 2 * math.pi, 0.6))
+
+    def test_the_area_of_an_exported_photo(self) -> None:
+        """A parent cuts the PNG of a photo, which would be stretched back into the box."""
+
+        photo = shape(fills=[IMAGE], absoluteBoundingBox=box(0, -30, 100, 130))
+        cut = {**photo, "absoluteRenderBounds": box(0, 0, 100, 100)}
+        self.assertIn("drawn 100×100 at (0, 0)", self.line(cut))
+        whole = {**photo, "absoluteRenderBounds": box(0, -30, 100, 130)}
+        self.assertNotIn("drawn", self.line(whole))
+        # Only a photo fills its box to the edges.
+        icon = vector("1:2", absoluteRenderBounds=box(22, 32, 8, 8))
+        self.assertNotIn("drawn", self.line(icon))
+
+    def test_two_paints_on_a_line_say_which_is_on_top(self) -> None:
+        rule = {
+            "id": "1:2", "name": "Line 1", "type": "LINE", "strokes": [BLUE, RED],
+            "strokeWeight": 1.0, "absoluteBoundingBox": box(0, 10, 200, 0),
+        }
+        self.assertEqual(
+            self.line(rule), "line 200×0 at (0, 10): 1 solid top #FF0000, below #0000FF"
+        )
+
+    def test_a_text_says_when_it_does_not_hug(self) -> None:
+        def sizes(**source: Any) -> list[str]:
+            found = self.line(label("1:3", "Hi", **source), layoutMode="VERTICAL").split("; ")
+            return [item for item in found if item.startswith(("width", "height"))]
+
+        for across, down, expected in (
+            ("HUG", "HUG", []),
+            ("FILL", "HUG", ["width fill"]),
+            ("FIXED", "HUG", ["width fixed"]),
+            ("FIXED", "FIXED", ["width fixed", "height fixed"]),
+            ("HUG", "FILL", ["height fill"]),
+        ):
+            with self.subTest(across=across, down=down):
+                self.assertEqual(
+                    sizes(layoutSizingHorizontal=across, layoutSizingVertical=down), expected
+                )
+
+    def test_a_graphic_says_what_decides_its_size(self) -> None:
+        def icon(**source: Any) -> str:
+            return self.line(vector("1:2", **source), layoutMode="VERTICAL")
+
+        self.assertIn("; width fill; height hug;", icon(
+            layoutSizingHorizontal="FILL", layoutSizingVertical="HUG",
+        ))
+        self.assertNotIn("width", icon(layoutSizingHorizontal="FIXED"))
+
+    def test_a_wrapper_around_a_graphic_keeps_its_sizing(self) -> None:
+        def wrapped(outer: str, inner: str) -> list[str]:
+            size = {"layoutSizingVertical": "FIXED", "absoluteBoundingBox": box(20, 30, 80, 80)}
+            wrap = frame_node(
+                "1:2", name="Wrap", layoutSizingHorizontal=outer, fills=[], **size,
+                children=[
+                    vector("1:3", layoutSizingHorizontal=inner, **size),
+                    # Draws nothing, but keeps the frame from being the graphic itself.
+                    frame_node("1:4", fills=[], children=[], absoluteBoundingBox=box(20, 30, 9, 9)),
+                ],
+            )
+            lines = self.lines(wrap, layoutMode="VERTICAL")
+            self.assertIn("export `1:3`", lines[-1])
+            return lines
+
+        for outer, inner in (("FIXED", "FIXED"), ("FIXED", "HUG"), ("FIXED", "FILL"), ("HUG", "FIXED")):
+            with self.subTest(outer=outer, inner=inner):
+                [line] = wrapped(outer, inner)
+                self.assertNotIn("width", line)
+        [line] = wrapped("FILL", "FILL")
+        self.assertIn("; width fill;", line)
+        # The frame stretches, and the picture in it does not.
+        self.assertEqual(len(wrapped("FILL", "FIXED")), 2)
+
+    def test_locked_proportions(self) -> None:
+        def ratio(x: float, y: float) -> str:
+            return self.line(shape(targetAspectRatio={"x": x, "y": y}))
+
+        self.assertIn(": aspect ratio locked; ", ratio(100, 50))
+        self.assertIn(": aspect ratio locked; ", ratio(2, 1))
+        self.assertIn(": aspect ratio locked to 16:9; ", ratio(16, 9))
+        self.assertIn("aspect ratio locked", self.line(vector("1:2", preserveRatio=True)))
+
+    def test_a_border_with_something_inside_says_it_takes_no_room(self) -> None:
+        def bordered(*children: dict[str, Any], **source: Any) -> str:
+            return self.line(
+                frame_node(
+                    "1:2", name="Card", absoluteBoundingBox=box(0, 0, 100, 100),
+                    strokes=[BLUE], strokeWeight=1.0, strokeAlign="INSIDE",
+                    children=list(children), **source,
+                )
+            )
+
+        inner = shape("1:3")
+        self.assertIn("border 1 solid #0000FF inside, takes no room", bordered(inner))
+        self.assertIn("inside, takes no room", bordered(inner, layoutMode="VERTICAL"))
+        self.assertNotIn("takes no room", bordered())
+        counted = bordered(inner, layoutMode="VERTICAL", strokesIncludedInLayout=True)
+        self.assertNotIn("takes no room", counted)
+        self.assertIn("border takes layout space", counted)
 
     def test_a_color_of_one_area_counts(self) -> None:
         def mark(node_id: str, color: dict[str, Any], **overrides: Any) -> dict[str, Any]:
