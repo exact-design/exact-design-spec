@@ -30,7 +30,7 @@ Part of the tool's own output for a small made-up screen:
 ## Before you start
 
 - Graphics to export from Figma (3): `5:01` Mail, `5:11` Mail, `5:21` Mail. A `graphic` line gives place, size and colors, never the shape: export the node it names. The file already has its colors, opacity, effects and rotation.
-- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it.
+- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it. A picture exported from the layer already has the opacity, radius, shadows and rotation on its line, and the layers inside it: do not add those again. The original image has none of them.
 - Fonts: Rubik 500, 600, 700.
 
 ## Layers
@@ -42,7 +42,7 @@ Part of the tool's own output for a small made-up screen:
     - text "Questions? Contact support" 120×24 at (20, 180): Rubik 500 16/24; #404040
       - "Contact support" → weight 700; #7797F0
   - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
-  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
+  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8, which an export of this layer already has; `1:7`
   - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside, takes no room; radius 8
     - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
     - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
@@ -209,7 +209,7 @@ A property this version does not know, or cannot express, does not stop the expo
 **Before you start** lists what is not in the layer lines:
 
 - **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG in one request (a list of hundreds takes a few). You can also export them in Figma: select the layer, then *Export* in the right panel.
-- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. For a vector that is not a box, the line also has its `outline` as an SVG path; for a slice or a ring, its angles and hole.
+- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. A PNG exported from the layer already has the layer's opacity, so the line says not to add it again; the original image does not have it. For a vector that is not a box, the line also has its `outline` as an SVG path; for a slice or a ring, its angles and hole.
 - **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
 - **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
 - **⚠ Text that could not be read.** Figma returned a text layer without its characters, so ask for that copy.
@@ -218,6 +218,8 @@ A property this version does not know, or cannot express, does not stop the expo
 If screens are missing, or you exported only some of them with `--screens`, this part says so and names every screen that has a problem, including the ones you left out.
 
 **Layers** is the screen. `same as above` repeats the layer before it, with new positions and, where they differ, new texts. Hidden layers are named at their parent as `hidden, not drawn` and must not be built; the JSON export has their details.
+
+`16/22 (Figma 22.4)` is a font size and a line height. Figma's own value is 22.4, but it draws each line of that text 22 px high: a box with four lines is 88 px high, not 89.6. Use 22: in CSS, 22.4 would push everything below down by 0.4 px per line. The spec says this only where the height of the text box proves it.
 
 ### Variable names
 
@@ -234,6 +236,7 @@ The spec then says `#FF8383 (primary/500)`. A list of names and values without i
 - The extract path is only as complete as the Figma data: states nobody drew, responsive intent and locale rules are not in the file. Settle them with a PRD or a person.
 - Some values are marked `⚠ not expressed` rather than solved: masks, the blend mode of a single fill, and gradients CSS cannot paint exactly.
 - The shapes of graphics and the bytes of image fills are not in the spec; it says which nodes to get. An image that fills a layer with other layers in it can only be rendered together with them, so ask for the original.
+- A line height with a fraction is turned into the whole number Figma draws only where the height of the text box leaves no other answer. Where that height is fixed, or has a part of paragraph spacing or of a second line height in it, the spec keeps Figma's own value, such as 22.4.
 - The color of an underline is not in Figma's REST data. The spec says so where it matters.
 - Rendered PNGs get a header check (signature, IHDR chunk, dimensions). Their pixels are not decoded.
 - The MCP fallback (`compile --input`) extracts a narrower style contract, has trimmed rather than verbatim copy, and has no collection-completeness proof.

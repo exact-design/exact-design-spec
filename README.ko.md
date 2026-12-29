@@ -30,7 +30,7 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
 ## Before you start
 
 - Graphics to export from Figma (3): `5:01` Mail, `5:11` Mail, `5:21` Mail. A `graphic` line gives place, size and colors, never the shape: export the node it names. The file already has its colors, opacity, effects and rotation.
-- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it.
+- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it. A picture exported from the layer already has the opacity, radius, shadows and rotation on its line, and the layers inside it: do not add those again. The original image has none of them.
 - Fonts: Rubik 500, 600, 700.
 
 ## Layers
@@ -42,7 +42,7 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
     - text "Questions? Contact support" 120×24 at (20, 180): Rubik 500 16/24; #404040
       - "Contact support" → weight 700; #7797F0
   - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
-  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8; `1:7`
+  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8, which an export of this layer already has; `1:7`
   - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside, takes no room; radius 8
     - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
     - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
@@ -209,7 +209,7 @@ exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-
 **Before you start** 에는 레이어 줄에 없는 것이 모여 있습니다.
 
 - **Graphics to export.** 아이콘·로고·일러스트는 `graphic` 한 줄로 적습니다. 위치, 크기, 색이 있고 `export` 뒤에 노드 id 가 옵니다. 모양은 spec 에 없습니다. `collect-graphics` 가 요청 한 번(수백 개면 몇 번)으로 전부 SVG 로 받습니다. Figma 에서 직접 내보내도 됩니다(레이어를 고르고 오른쪽 패널의 *Export*).
-- **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다. 네모가 아닌 벡터면 외곽선을 `outline` 뒤에 SVG path 로, 부채꼴·고리면 각도와 구멍 크기를 적습니다.
+- **Layers filled with an image.** 이미지가 상자를 채우는 방식과 Figma 의 `imageRef` 를 줄에 적습니다. 이미지 자체는 내려받지 않습니다. 레이어를 내보낸 PNG 에는 레이어의 투명도가 이미 들어 있어, 다시 넣지 말라고 줄에 적습니다. 원본 이미지에는 들어 있지 않습니다. 네모가 아닌 벡터면 외곽선을 `outline` 뒤에 SVG path 로, 부채꼴·고리면 각도와 구멍 크기를 적습니다.
 - **⚠ Properties unknown to this version.** Figma 가 이 버전이 전혀 모르는 속성을 돌려줬습니다. 레이어에 원본 JSON 을 200자까지 적습니다. 그림을 바꿀 수도, 아닐 수도 있습니다.
 - **⚠ Layers with a value this version cannot express.** 마스크나 채움 하나에만 걸린 blend mode 같은 값입니다. 레이어에 `⚠ not expressed:` 와 Figma 의 값을 적습니다. 하나하나 어떻게 할지 정하세요. 정하기 전에는 spec 이 완결된 것이 아닙니다.
 - **⚠ Text that could not be read.** Figma 가 글자 없이 돌려준 텍스트입니다. 그 문구는 따로 물어봐야 합니다.
@@ -218,6 +218,8 @@ exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-
 화면이 빠졌거나 `--screens` 로 일부만 내보냈다면 그 사실도 여기에 적습니다. 고르지 않은 화면이라도 문제가 있으면 이름을 적습니다.
 
 **Layers** 가 화면입니다. `same as above` 는 바로 앞 레이어를 새 위치에, 문구가 다르면 새 문구로 되풀이한다는 뜻입니다. 숨은 레이어는 부모 아래에 `hidden, not drawn` 으로 이름만 적고, 구현하면 안 됩니다. 자세한 값은 JSON 내보내기에 있습니다.
+
+`16/22 (Figma 22.4)` 는 글자 크기와 줄 높이입니다. Figma 의 원래 값은 22.4 지만 그 글을 한 줄에 22px 로 그립니다. 네 줄이면 상자 높이가 89.6 이 아니라 88 입니다. 22 를 쓰세요. CSS 에 22.4 를 쓰면 한 줄마다 아래가 0.4px 씩 밀립니다. 글자 상자의 높이로 확인되는 곳에만 이렇게 적습니다.
 
 ### 변수 이름
 
@@ -232,6 +234,7 @@ Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Ent
 ## 알려진 한계
 
 - 추출은 Figma 데이터만큼만 완전합니다. 안 그린 상태, 반응형 의도, 로케일 규칙은 파일에 없으니 PRD 나 사람이 정해야 합니다.
+- 소수점이 있는 줄 높이는 글자 상자의 높이로 다른 답이 나올 수 없을 때만 Figma 가 그린 정수로 적습니다. 높이가 고정됐거나, 그 높이에 문단 간격이나 다른 줄 높이가 섞여 있으면 Figma 의 원래 값(예: 22.4)을 그대로 적습니다.
 - 일부 값은 `⚠ not expressed` 로 표시할 뿐 풀지 못합니다(마스크, 채움 하나에만 걸린 blend mode, CSS 로 똑같이 칠할 수 없는 그라디언트).
 - 그래픽의 모양과 이미지 채움의 원본은 spec 에 없고, 받아야 할 노드가 적힙니다. 안에 다른 레이어가 있는 레이어의 이미지 채움은 그 레이어들과 함께 렌더되므로 원본을 따로 받아야 합니다.
 - 밑줄의 색은 Figma REST 데이터에 없습니다. 밑줄이 있는 곳에 그 사실을 적습니다.

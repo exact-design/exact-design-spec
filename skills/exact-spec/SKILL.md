@@ -77,8 +77,9 @@ python3 "$HARNESS" export-design --bundle "$OUT/bundle" --output "$OUT/home.md" 
 
 Read the whole spec, starting with the explanation of its words and `Before you start`. Every value on a layer line is Figma's own and can be implemented as written. What needs more than that:
 
+- `16/22 (Figma 22.4)`: set the line height in front, in px. Figma drew each line with it; the value in parentheses is Figma's own, and `normal` there is the font's own line height. Tell the user if the project has a type token with the fraction, because it moves everything below by the difference on every line.
 - A `graphic` line is an icon, logo or illustration. The line has its place, size and colors, but not its shape. Get the file (below). Never draw it yourself from the name or the colors.
-- `image fill` has an `imageRef` but no picture. Ask for the image, or get the node id on that line as a PNG (below). With the original image, cut it to the `outline` if the line has one. A PNG of the layer is already cut, and covers the `drawn` area if the line has one, not the box.
+- `image fill` has an `imageRef` but no picture. Ask for the image, or get the node id on that line as a PNG (below). With the original image, cut it to the `outline` if the line has one, and add the opacity, radius and effects of the line. A PNG of the layer already has its opacity, radius and shadows: `opacity 0.2, which an export of this layer already has` must not be applied to it a second time. It is already cut, too, and covers the `drawn` area if the line has one, not the box.
 - `takes no room` on a border: in CSS, draw the border as a box-shadow, or take its width off the padding where there is enough. Otherwise everything inside moves.
 - `⚠ not expressed` is a value Figma sent that has no CSS equivalent, such as a mask. Implement it by hand from the raw value on the line, or tell the user it is open.
 - `⚠ Unknown to this version` is a property newer than this tool, with its raw JSON. Check whether it changes the picture, and report it.

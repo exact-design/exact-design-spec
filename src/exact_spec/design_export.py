@@ -552,6 +552,12 @@ _WORDS = {
         "everything in it, moved to the new position. `texts` and `ids` after it "
         "replace the strings and node ids inside, in order."
     ),
+    "line-height": (
+        "`(Figma 22.4)` after a line height is Figma's own value (`normal`: the "
+        "font's own line height). Figma drew each line of that text with the whole "
+        "number of px in front of it, and its box has room for no more. Set the whole "
+        "number, in px: the difference would add up line by line and move what is below."
+    ),
     "border-room": (
         "`takes no room` on a border: padding and the layers inside are measured "
         "from the edge of the box, as if the border were drawn over it. A CSS "
@@ -697,7 +703,9 @@ def _before_you_start(screen: dict[str, Any], writer: ScreenWriter) -> list[str]
         listed = ", ".join(f"`{node_id}`" for node_id in filled)
         lines.append(
             f"- Layers filled with an image ({len(filled)}): {listed}. The image is not in "
-            "this spec; `imageRef` on the line is Figma's id for it."
+            "this spec; `imageRef` on the line is Figma's id for it. A picture exported from "
+            "the layer already has the opacity, radius, shadows and rotation on its line, and "
+            "the layers inside it: do not add those again. The original image has none of them."
         )
     if writer.fonts:
         listed = "; ".join(
@@ -829,8 +837,9 @@ def _json_document(
     """The same content, for an agent that would rather parse than read.
 
     `specLine` is the layer's line in the markdown document. Where it and
-    `style` differ, such as in the angle of a gradient on a rotated layer, the
-    line is right: `style` is the contract the gates compare.
+    `style` differ, such as in the angle of a gradient on a rotated layer or in
+    a line height Figma drew in whole px, the line is right: `style` is the
+    contract the gates compare.
     """
 
     exported = []

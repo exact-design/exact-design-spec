@@ -17,7 +17,7 @@ from exact_spec.design_export import export_design
 from exact_spec.spec_lines import Options, ScreenWriter, render
 from exact_spec.util import read_json
 
-from figma_fixture import showcase_screen, write_rest_input
+from figma_fixture import box, frame_node, showcase_screen, text_node, write_rest_input
 from spec_audit import audit, expand
 
 
@@ -113,6 +113,29 @@ class ShowcaseTest(SpecTestCase):
         for lost in ('"Create account"', "#FF8383", "353×48"):
             with self.subTest(lost):
                 self.assertNotEqual(audit(document, spec_json, text.replace(lost, "")), [])
+
+    def test_the_audit_notices_a_wrong_line_height(self) -> None:
+        document = frame_node(
+            "1:1", name="Screen",
+            children=[
+                text_node(
+                    "1:2", 'Up to 12/31, or "1/2"\nlater', absoluteBoundingBox=box(0, 0, 90, 44),
+                )
+            ],
+        )
+        document["children"][0]["style"]["textAutoResize"] = "WIDTH_AND_HEIGHT"
+        spec_json, text = self.exports(self.compile(document))
+        self.assertIn("14/22 (Figma 22.4)", text)
+        self.assertEqual(audit(document, spec_json, text), [])
+        element = spec_json["screens"][0]["elements"][1]
+        right = element["specLine"]
+        for wrong in ("14/22.4", "14/11 (Figma 22.4)", "14/44 (Figma 22.4)", "14/23 (Figma 22.4)"):
+            with self.subTest(wrong):
+                element["specLine"] = right.replace("14/22 (Figma 22.4)", wrong)
+                changed = text.replace("14/22 (Figma 22.4)", wrong)
+                self.assertNotEqual(audit(document, spec_json, changed), [])
+                element["specLine"] = right
+                self.assertNotEqual(audit(document, spec_json, changed), [])
 
     def test_the_export_does_not_change_its_source(self) -> None:
         document = showcase_screen()

@@ -270,6 +270,54 @@ def _audit_box(node: Any, line: str, need: Any, anywhere: Any, painted: bool) ->
         need(f"radius {expected}", sides(phrase(line, "radius") or "") == expected)
 
 
+def _only_its_lines(node: Any) -> bool:
+    """Whether nothing but equal lines of text makes the box as high as it is."""
+
+    style = node.get("style") or {}
+    return (
+        style.get("textAutoResize") in ("HEIGHT", "WIDTH_AND_HEIGHT")
+        and node.get("layoutSizingVertical", "HUG") == "HUG"
+        and ("size" in node or not node.get("rotation"))
+        and not any(
+            {"lineHeightPx", "fontSize", "paragraphSpacing", "listSpacing"} & set(entry)
+            for entry in (node.get("styleOverrideTable") or {}).values()
+        )
+        and not any(
+            style.get(key, node.get(key)) not in (None, 0, "NONE")
+            for key in (
+                "paragraphSpacing", "listSpacing", "leadingTrim", "maxLines", "minHeight",
+                "maxHeight",
+            )
+        )
+    )
+
+
+def _audit_line_height(node: Any, line: str, need: Any, anywhere: Any) -> None:
+    """A line height with a fraction: what is printed first has to explain the box.
+
+    It is Figma's own or a whole number next to it, and it fills the box with a
+    number of lines the text can have.
+    """
+
+    own = node["style"]["lineHeightPx"]
+    height = (node.get("size") or {}).get("y", node["absoluteBoundingBox"]["height"])
+    start = line.find('"')
+    after = line[start + json.JSONDecoder().raw_decode(line[start:])[1] :] if start >= 0 else ""
+    printed = re.search(r" [\d.]+/(?:normal \()?([\d.]+)(?: \(Figma [^)]*\))?", after)
+    each = float(printed[1]) if printed else 0.0
+    rows = round(height / each) if each else 0
+    typed = len(re.split("[\n\u2028\u2029]", node["characters"]))
+    wraps = node["style"]["textAutoResize"] == "HEIGHT" or node.get("maxWidth")
+    need(
+        f"a line height near {num(own)} that fills {num(height)}",
+        abs(each - own) <= 0.51
+        and abs(rows * each - height) < 0.02
+        and (rows >= typed if wraps else rows == typed),
+    )
+    if printed:
+        anywhere(f"line height {printed[0]}", printed[0])
+
+
 def _audit_text(node: Any, line: str, need: Any, anywhere: Any, shown: set[str]) -> None:
     characters = node.get("characters", "")
     need(f"text {characters!r}", characters in strings(line))
@@ -277,6 +325,11 @@ def _audit_text(node: Any, line: str, need: Any, anywhere: Any, shown: set[str])
         need(f"text {characters!r} in the document", False)
     if not characters:
         return
+    if (
+        abs(((node.get("style") or {}).get("lineHeightPx") or 0) % 1 - 0.5) < 0.495
+        and _only_its_lines(node)
+    ):
+        _audit_line_height(node, line, need, anywhere)
     ranges = [(characters, {**(node.get("style") or {}), "fills": None})]
     overrides = node.get("characterStyleOverrides") or []
     table = node.get("styleOverrideTable") or {}

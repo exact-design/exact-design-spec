@@ -79,6 +79,9 @@ _KINDS = {
     "VECTOR": "graphic",
 }
 _GRAPHIC = "graphic"
+# Said on the line and not only at the top: whoever builds the layer from a file
+# exported from it copies the opacity from here, and fades the picture twice.
+_IN_EXPORT = ", which an export of this layer already has"
 # Names Figma gives a layer by itself. They say nothing the line does not.
 _GENERIC_NAME = re.compile(
     r"(?:frame|group|rectangle|ellipse|line|vector|polygon|star|union|subtract|"
@@ -801,7 +804,7 @@ class ScreenWriter:
         if turn:
             parts.append(f"image rotated {fmt(turn)}deg")
         if paint_opacity(paint) != 1:
-            parts.append(f"opacity {fine(paint_opacity(paint))}")
+            parts.append(f"opacity {fine(paint_opacity(paint))}{_IN_EXPORT}")
         filters = paint.get("filters")
         filters = filters if isinstance(filters, dict) else {}
         changed = {key: value for key, value in filters.items() if value}
@@ -970,7 +973,10 @@ class ScreenWriter:
         source = node.source
         opacity = number(source.get("opacity"))
         if opacity is not None and opacity != 1:
-            line.phrases.append(f"opacity {_named(fine(opacity), bound.name('opacity'))}")
+            text = f"opacity {_named(fine(opacity), bound.name('opacity'))}"
+            # A line that names a layer to export so far does so for its picture.
+            exported = line.kind == _GRAPHIC or line.shown_id
+            line.phrases.append(text + _IN_EXPORT if exported else text)
         mode = source.get("blendMode")
         if mode in _MIX_BLEND_MODES:
             line.phrases.append(f"mix-blend-mode {str(mode).lower().replace('_', '-')}")
@@ -1062,7 +1068,19 @@ class ScreenWriter:
                     else:
                         base[key] = found[0]
         self._note_font(base)
-        line.phrases.extend(_text_phrases(base))
+        drawn = _drawn_line_height(node, base, runs)
+        if drawn:
+            self.words.add("line-height")
+
+        def as_drawn(values: dict[str, Any]) -> dict[str, Any]:
+            height = values.get("lineHeight")
+            if not drawn or not _same_value(height, base["lineHeight"]):
+                return values
+            return {
+                **values, "lineHeight": (drawn[0], height[1]), "lineHeightSet": (drawn[1], None),
+            }
+
+        line.phrases.extend(_text_phrases(as_drawn(base)))
         self._text_alignment(node, line, style)
         self._lists(node, line)
         widths = _stroke_widths(source)
@@ -1086,7 +1104,7 @@ class ScreenWriter:
                 was = str(_plain_value(base["textDecoration"])).partition(" (")[0]
                 changed["textDecoration"] = (f"no {was}", changed["textDecoration"][1])
             self._note_font({**base, **changed})
-            phrase = "; ".join(_text_phrases(changed, whole={**base, **changed}))
+            phrase = "; ".join(_text_phrases(changed, whole=as_drawn({**base, **changed})))
             if shown and shown[-1][1] == start and shown[-1][2] == phrase:
                 shown[-1] = (shown[-1][0] + _units(characters, start, end), end, phrase)
             else:
@@ -1554,14 +1572,15 @@ def _text_phrases(values: dict[str, Any], whole: dict[str, Any] | None = None) -
     elif height:
         font.append(f"line-height {height}")
     if font:
-        names = [
+        names = [f"Figma {text('lineHeightSet')}"] if text("lineHeightSet") else []
+        names.extend(
             f"{word} {values[key][1]}"
             for key, word in (
                 ("fontFamily", "family"), ("fontWeight", "weight"),
                 ("fontSize", "size"), ("lineHeight", "line height"),
             )
             if key in values and values[key][1]
-        ]
+        )
         phrases.append(_named(" ".join(font), ", ".join(names) or None))
     for key, words in (
         ("fontStyle", lambda value: f"font style {quote(value)}" if value else None),
@@ -1585,6 +1604,64 @@ def _text_phrases(values: dict[str, Any], whole: dict[str, Any] | None = None) -
             if phrase:
                 phrases.append(_named(phrase, values[key][1]))
     return phrases
+
+
+def _drawn_line_height(
+    node: Node, base: dict[str, Any], runs: list[tuple[tuple[int, int], dict[str, Any]]]
+) -> tuple[str, str] | None:
+    """The line height Figma drew this text with, and its own value, if they differ.
+
+    Figma gives every line a whole number of px: at 22.4, one line makes a box
+    of 22 and four make one of 88. CSS keeps the fraction, so each line would
+    push what follows 0.4 px further. The box is the proof, so nothing else may
+    have a part in its height, and only one line height may fill it with a
+    number of lines the text can have. Otherwise Figma's own value stays.
+    """
+
+    own = str(_plain_value(base.get("lineHeight")) or "")
+    found = re.fullmatch(r"(normal )?\(?(\d+\.\d+)\)?", own)
+    source = node.source
+    style = source.get("style")
+    style = style if isinstance(style, dict) else {}
+    resize = style.get("textAutoResize")
+    height = node.size[1] if node.size else 0.0
+    limits = [number(source.get(key)) for key in ("minHeight", "maxHeight")]
+    if (
+        not found
+        or not base.get("fontSize")
+        or resize not in ("HEIGHT", "WIDTH_AND_HEIGHT")
+        or _sizing(node)[1] != "HUG"
+        or not 0 < height < math.inf
+        or any(limit is not None and abs(limit - height) < 0.01 for limit in limits)
+    ):
+        return None
+    characters = str(source.get("characters") or "")
+    for values in (base, *(values for _, values in runs)):
+        if not _same_value(values.get("lineHeight", base["lineHeight"]), base["lineHeight"]):
+            return None
+        spaced = "\n" in characters and any(
+            _plain_value(values.get(key)) for key in ("paragraphSpacing", "listSpacing")
+        )
+        if spaced or _plain_value(values.get("leadingTrim")):
+            return None
+    wraps = resize == "HEIGHT" or source.get("maxWidth") is not None
+    most = number(style.get("maxLines", source.get("maxLines"))) or math.inf
+    least = min(len(re.split(r"[\n\u2028\u2029]", characters)), most)
+
+    def fills(line_height: float) -> bool:
+        lines = round(height / line_height)
+        return abs(lines * line_height - height) < 0.01 and (
+            least <= lines <= most if wraps else lines == least
+        )
+
+    each = float(found[2])
+    near = [
+        value for value in (each, math.floor(each), math.ceil(each))
+        if value > 0 and abs(value - each) <= 0.5 and fills(value)
+    ]
+    if len(near) != 1 or near[0] == each:
+        return None
+    return str(near[0]), f"{found[1] or ''}{found[2]}"
 
 
 def _line_height_at(

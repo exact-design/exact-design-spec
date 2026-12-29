@@ -303,6 +303,8 @@ exact-spec export-copy --bundle bundle --output copy.csv --format csv
 
 `tokenMap`은 빈 상태로 첫 validate를 돌리면 `token-unmapped` 경고가 채워야 할 목록을 나열해 줍니다. **허용치를 키워 결함을 침묵시키는 것은 금지된 경로입니다** — 의도적 차이는 `approvedDeviations`로 명시 승인합니다.
 
+계약의 `lineHeight` 는 Figma 의 원래 값입니다. spec 이 `16/22 (Figma 22.4)` 로 적은 글을 spec 대로 22px 로 구현하면 비율이 1.375 라 계약의 1.4 와 다르다는 결함이 납니다. 이 차이도 `approvedDeviations` 로 승인합니다.
+
 #### 계약을 요구하는 두 키
 
 `requireFlowContract` / `requireComponentContract`는 **기본값이 `true`** 입니다. 계약을 주지 않으면 해당 게이트가 `flow-contract-missing` / `component-contract-missing`으로 hard 실패합니다. 검증되지 않은 동작과 컴포넌트 정체성이 조용히 통과하던 경로를 막기 위한 기본값입니다.

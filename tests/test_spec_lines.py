@@ -324,10 +324,44 @@ class PaintTest(LineTestCase):
         image = {"type": "IMAGE", "imageRef": "abc", "scaleMode": "FIT", "opacity": 0.2}
         text = self.spec(shape(fills=[RED, image]))
         self.assertIn(
-            "background top image fill contain (imageRef abc, opacity 0.2), below #FF0000; `1:2`",
+            "background top image fill contain (imageRef abc, opacity 0.2, which an export of "
+            "this layer already has), below #FF0000; `1:2`",
             text,
         )
         self.assertIn("- Layers filled with an image (1): `1:2`.", text)
+
+    def test_an_exported_picture_already_has_the_opacity_of_its_layer(self) -> None:
+        had = "opacity 0.8, which an export of this layer already has"
+        photo = shape(fills=[IMAGE], opacity=0.8)
+        text = self.spec(photo)
+        self.assertIn(f"image fill cover (imageRef abc); {had}; `1:2`", text)
+        self.assertIn(
+            "A picture exported from the layer already has the opacity, radius, shadows and "
+            "rotation on its line, and the layers inside it: do not add those again. The "
+            "original image has none of them.",
+            text,
+        )
+        icon = vector("1:2", opacity=0.8)
+        text = self.spec(icon)
+        self.assertIn(f"; {had}; export `1:2`", text)
+        # The picture can also be in the letters, of a text or of a part of it.
+        text = label(
+            "1:2", "AB", opacity=0.8, characterStyleOverrides=[1, 1],
+            styleOverrideTable={"1": {"fills": [IMAGE]}},
+        )
+        self.assertIn(had, self.line(text))
+
+    def test_only_a_picture_has_an_export_with_its_opacity(self) -> None:
+        # What a frame fades is built from parts, and each part is exported unfaded.
+        frame, photo, icon = self.lines(
+            frame_node(
+                "1:2", name="Card", opacity=0.8, absoluteBoundingBox=box(20, 30, 300, 200),
+                children=[shape("1:3", fills=[IMAGE]), vector("1:4", name="Bell")],
+            )
+        )
+        self.assertTrue(frame.endswith(": opacity 0.8"), frame)
+        for line in (frame, photo, icon):
+            self.assertNotIn("already has", line)
 
     def test_borders(self) -> None:
         node = shape(strokes=[BLUE], strokeWeight=2.0, strokeAlign="CENTER")
@@ -385,6 +419,142 @@ class TextTest(LineTestCase):
             'text "Hi" 60×20 at (20, 30): Pretendard 500 14/normal (16.8); #FFFFFF; '
             "width fixed; height fixed",
         )
+
+    def hugging(self, height: float, characters: str = "Hi", **style: Any) -> dict[str, Any]:
+        """A text whose box follows its lines, as most in a design do."""
+
+        node = label("1:2", characters)
+        node["absoluteBoundingBox"] = box(20, 30, 60, height)
+        node["style"].update(
+            {"lineHeightUnit": "FONT_SIZE_%", "textAutoResize": "HEIGHT", **style}
+        )
+        return node
+
+    def test_a_line_height_is_the_one_the_box_was_made_with(self) -> None:
+        # Figma gives every line whole px. Stacked with 22.4 each line would add 0.4.
+        both = {"textAutoResize": "WIDTH_AND_HEIGHT"}
+        for text, height, style, expected in (
+            ("Hi", 22, {}, "14/22 (Figma 22.4)"),
+            ("Hi", 22, both, "14/22 (Figma 22.4)"),
+            ("One long text on four lines", 88, {}, "14/22 (Figma 22.4)"),
+            ("A\nB\u2028C", 66, both, "14/22 (Figma 22.4)"),
+            ("Hi", 29, {"lineHeightPx": 28.8}, "14/29 (Figma 28.8)"),
+            ("On two lines", 57.999996, {"lineHeightPx": 28.8}, "14/29 (Figma 28.8)"),
+            # Halves go either way; the box says which.
+            ("Hi", 25, {"lineHeightPx": 24.5}, "14/25 (Figma 24.5)"),
+            ("Hi", 24, {"lineHeightPx": 24.5}, "14/24 (Figma 24.5)"),
+            # 24 and 25, or 22 and 22.4, both divide these: the typed lines decide.
+            ("\n" * 23, 600, {"lineHeightPx": 24.5, **both}, "14/25 (Figma 24.5)"),
+            ("\n" * 55, 1232, both, "14/22 (Figma 22.4)"),
+            ("Hi", 17, {"lineHeightPx": 16.8, "lineHeightUnit": "INTRINSIC_%"},
+             "14/17 (Figma normal 16.8)"),
+            # Only between paragraphs, and there is one.
+            ("Hi", 22, {"paragraphSpacing": 20}, "14/22 (Figma 22.4)"),
+            ("A\u2028B", 44, {"paragraphSpacing": 4}, "14/22 (Figma 22.4)"),
+            # No more lines than it may have, however many are typed.
+            ("A\nB\nC", 44, {"maxLines": 2, "textTruncation": "ENDING"}, "14/22 (Figma 22.4)"),
+            ("\n" * 24, 600, {"lineHeightPx": 24.5, "maxLines": 24, "textTruncation": "ENDING"},
+             "14/25 (Figma 24.5)"),
+        ):
+            with self.subTest(text=text, height=height, style=style):
+                printed = self.spec(self.hugging(height, text, **style))
+                self.assertIn(f"Pretendard 500 {expected}; ", printed)
+                self.assertIn(
+                    "- `(Figma 22.4)` after a line height is Figma's own value", printed
+                )
+
+    def test_a_line_height_without_proof_stays_as_it_was(self) -> None:
+        both = {"textAutoResize": "WIDTH_AND_HEIGHT"}
+        for text, height, style, layer in (
+            ("Hi", 22, {"textAutoResize": "NONE"}, {}),
+            ("Hi", 44, {"textAutoResize": "TRUNCATE"}, {}),
+            ("Hi", 22, {"textAutoResize": None}, {}),
+            ("Hi", 22, {}, {"layoutSizingVertical": "FIXED"}),
+            ("Hi", 44, {}, {"layoutSizingVertical": "FILL"}),
+            ("Hi", 44, {}, {"minHeight": 44}),
+            ("Hi", 44, {}, {"minHeight": 44, "size": {"x": 60, "y": 43.999996}}),
+            ("Hi", 44, {"maxLines": 1, "textTruncation": "ENDING"}, {}),
+            # Whole lines of 22 do not fill these, or the text has another number of them.
+            ("Hi", 30, {}, {}),
+            ("Hi", 22.4, {}, {}),
+            ("On two lines", 44.8, {}, {}),
+            ("Hi", 44, both, {}),
+            ("A\nB\nC", 44, {}, {}),
+            # 55 lines of 22.4 or 56 of 22: nothing here says which.
+            ("A long text", 1232, {}, {}),
+            # 23 + 20 + 23, which 22 divides as well.
+            ("A\nB", 66, {"lineHeightPx": 22.5, "paragraphSpacing": 20}, {}),
+            ("A\nB", 66, {"lineHeightPx": 22.5, "listSpacing": 20}, {}),
+            ("Hi", 22, {"leadingTrim": "CAP_HEIGHT"}, {}),
+        ):
+            with self.subTest(text=text, height=height, style=style, layer=layer):
+                printed = self.spec({**self.hugging(height, text, **style), **layer})
+                own = style.get("lineHeightPx", 22.4)
+                self.assertIn(f"Pretendard 500 14/{own}; ", printed)
+                self.assertNotIn("(Figma", printed)
+        whole = self.spec(self.hugging(48, "On two lines", lineHeightPx=24.0))
+        self.assertIn("14/24; tracking", whole)
+        self.assertNotIn("(Figma", whole)
+
+    def test_a_style_that_is_not_one_is_a_warning(self) -> None:
+        node = {
+            **self.hugging(22), "style": "MIXED",
+            "layoutSizingHorizontal": "HUG", "layoutSizingVertical": "HUG",
+        }
+        self.assertIn("⚠", self.line(node))
+
+    def test_no_line_height_without_a_size_to_print_it_with(self) -> None:
+        node = self.hugging(22)
+        del node["style"]["fontSize"]
+        self.assertIn(": Pretendard 500; tracking", self.line(node))
+
+    def test_the_line_height_of_a_turned_text_comes_from_its_own_box(self) -> None:
+        node = self.hugging(60)
+        node.update(
+            absoluteBoundingBox=box(20, 30, 22, 60), size={"x": 60.0, "y": 22.0},
+            rotation=-math.pi / 2,
+        )
+        self.assertIn("14/22 (Figma 22.4)", self.line(node))
+
+    def test_a_drawn_line_height_next_to_variable_names(self) -> None:
+        node = self.hugging(22)
+        node["boundVariables"] = {"lineHeight": [alias(1)], "fontFamily": [alias(2)]}
+        names = {"VariableID:1:1": "leading/m", "VariableID:2:1": "sans"}
+        self.assertIn(
+            "Pretendard 500 14/22 (Figma 22.4, family sans, line height leading/m); tracking",
+            self.line(node, names=names),
+        )
+
+    def test_a_drawn_line_height_in_a_text_with_ranges(self) -> None:
+        def ranged(entry: dict[str, Any], overrides: list[int], **style: Any) -> list[str]:
+            return self.lines(
+                {
+                    **self.hugging(44, "A\nB", **style),
+                    "characterStyleOverrides": overrides, "styleOverrideTable": {"1": entry},
+                }
+            )
+
+        # A range with the line height of the text says nothing about it.
+        first, part = ranged({"fontWeight": 700, "lineHeightPx": 22.399999618530273}, [0, 0, 1])
+        self.assertIn("14/22 (Figma 22.4)", first)
+        self.assertEqual(part, '  "B" → weight 700')
+        # One with only a size has the line height of the text, as drawn.
+        _, part = ranged({"fontSize": 12}, [0, 0, 1], lineHeightUnit="PIXELS")
+        self.assertEqual(part, '  "B" → size 12/22')
+        # One with its own has a part in the height of the box: no proof for either.
+        first, part = ranged({"fontSize": 12}, [0, 0, 1], lineHeightPercentFontSize=160)
+        self.assertIn("14/22.4; tracking", first)
+        self.assertEqual(part, '  "B" → size 12/19.2')
+        # Over the whole text, the range's line height is the one the box shows.
+        (line,) = ranged({"lineHeightPx": 21.6}, [1, 1, 1])
+        self.assertIn("14/22 (Figma 21.6); tracking", line)
+        first, *_ = self.lines(
+            {
+                **self.hugging(44, "A\nB"), "characterStyleOverrides": [1, 1, 2],
+                "styleOverrideTable": {"1": {"lineHeightPx": 24}, "2": {"lineHeightPx": 20}},
+            }
+        )
+        self.assertIn("14/22.4; tracking", first)
 
     def test_alignment_only_where_it_shows(self) -> None:
         node = label("1:2", "Hi")
