@@ -11,17 +11,17 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.bundle import copy_entries, unreadable_text_ids
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import export_design
-from exact_spec.spec_lines import Options, ScreenWriter, render
-from exact_spec.util import read_json
+from exact_design_spec.bundle import copy_entries, unreadable_text_ids
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
+from exact_design_spec.spec_lines import Options, ScreenWriter, render
+from exact_design_spec.util import read_json
 
 from figma_fixture import box, frame_node, showcase_screen, text_node, write_rest_input
 from spec_audit import audit, expand
 
 
-CORPUS = os.environ.get("EXACT_SPEC_CORPUS")
+CORPUS = os.environ.get("EXACT_DESIGN_SPEC_CORPUS")
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -144,7 +144,7 @@ class ShowcaseTest(SpecTestCase):
         self.assertEqual(document, before)
 
 
-@unittest.skipUnless(CORPUS, "set EXACT_SPEC_CORPUS to a folder of *.nodes.json")
+@unittest.skipUnless(CORPUS, "set EXACT_DESIGN_SPEC_CORPUS to a folder of *.nodes.json")
 class CorpusTest(SpecTestCase):
     def test_recorded_frames(self) -> None:
         files = sorted(Path(str(CORPUS)).glob("*.nodes.json"))

@@ -12,7 +12,7 @@ dist/
 # Generated harness evidence may contain local paths, screenshots, MCP request
 # metadata, and short-lived Figma asset URLs. Never publish it by default.
 demo-output/
-.exact-spec/
+.exact-design-spec/
 reports/
 *.get-design-context.raw.json
 *.metadata.raw.json

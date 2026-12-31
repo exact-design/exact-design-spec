@@ -9,12 +9,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from exact_spec.cli import main
-from exact_spec.collector import CollectOptions, FigmaCollector, HTTPResponse
-from exact_spec.compiler import BUNDLE_OUTPUTS, CompileOptions, DesignCompiler
-from exact_spec.copy_export import export_copy
-from exact_spec.design_export import export_design
-from exact_spec.util import ensure_gitignore_all
+from exact_design_spec.cli import main
+from exact_design_spec.collector import CollectOptions, FigmaCollector, HTTPResponse
+from exact_design_spec.compiler import BUNDLE_OUTPUTS, CompileOptions, DesignCompiler
+from exact_design_spec.copy_export import export_copy
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import ensure_gitignore_all
 
 from figma_fixture import frame_node, text_node, write_rest_input
 

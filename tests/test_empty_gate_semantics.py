@@ -17,8 +17,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from exact_spec.util import write_json
-from exact_spec.validators import (
+from exact_design_spec.util import write_json
+from exact_design_spec.validators import (
     DEFAULT_CONFIG,
     GateValidator,
     ValidateOptions,

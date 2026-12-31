@@ -13,7 +13,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from exact_spec.compiler import (
+from exact_design_spec.compiler import (
     non_rendering_reason,
     walk_canonical_nodes,
 )

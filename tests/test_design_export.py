@@ -23,8 +23,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.design_export import export_design
-from exact_spec.util import write_json
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import write_json
 
 
 FEATURE_ID = "design-export"

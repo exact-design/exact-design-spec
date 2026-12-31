@@ -1,9 +1,9 @@
 ---
-name: exact-spec
+name: exact-design-spec
 description: Extract an exact implementation spec from a Figma design. Collects Figma REST evidence pinned to one file version, compiles it, and exports spec.md (one line per layer with exact copy, position, size, layout, colors, type, effects) and copy.json, marking every value it cannot express instead of dropping it. Use when a Figma frame or screen must be implemented without paraphrasing the design, when you need the exact copy of a frame to compare with i18n catalogs, or when a Figma-to-code result looks incomplete.
 ---
 
-# Exact Spec for Figma
+# Exact Design Spec
 
 Turn a Figma frame into a spec that can be implemented without guessing. The harness pins one file version and exports `spec.md`, one line per layer, and `copy.json`. A value it cannot express is marked `⚠` in the spec, never dropped. The deliverable is the spec: hand it over and stop. Keep raw Figma responses and generated evidence out of source control.
 
@@ -18,7 +18,7 @@ if [ ! -f "$HARNESS" ]; then HARNESS=""; fi
 for SKIP in '*/marketplaces/*' ''; do
   for ROOT in "${CLAUDE_PLUGIN_ROOT}" "${CODEX_HOME:-$HOME/.codex}" "$HOME/.claude/plugins"; do
     if [ -z "$HARNESS" ]; then
-      HARNESS="$(find "$ROOT" -path '*/skills/exact-spec/scripts/run_harness.py' ! -path "$SKIP" 2>/dev/null | sort -V | tail -n 1)"
+      HARNESS="$(find "$ROOT" -path '*/skills/exact-design-spec/scripts/run_harness.py' ! -path "$SKIP" 2>/dev/null | sort -V | tail -n 1)"
     fi
   done
 done

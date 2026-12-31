@@ -11,7 +11,7 @@ import os
 import unittest
 from unittest import mock
 
-from exact_spec.mode import MODE_ENV
+from exact_design_spec.mode import MODE_ENV
 
 
 def unlock_verify_mode(case: unittest.TestCase) -> None:

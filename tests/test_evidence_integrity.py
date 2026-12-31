@@ -22,14 +22,14 @@ from email.message import Message
 from pathlib import Path
 from unittest import mock
 
-from exact_spec.collector import (
+from exact_design_spec.collector import (
     CollectorError,
     HTTPResponse,
     default_transport,
     normalize_node_id,
 )
-from exact_spec.compiler import CanonicalMapper, CompileOptions, DesignCompiler
-from exact_spec.util import read_json
+from exact_design_spec.compiler import CanonicalMapper, CompileOptions, DesignCompiler
+from exact_design_spec.util import read_json
 from figma_fixture import frame_node, text_node, write_rest_input
 from test_collect_limits import LIMITED, PNG, TOKEN, CollectCase, FakeFigma, status
 
@@ -220,17 +220,17 @@ class OneRunTest(EvidenceCase):
         self.assert_manifest_matches_files(manifest)
 
     def test_an_answer_too_large_to_compile_is_not_kept_as_good(self) -> None:
-        with mock.patch("exact_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
+        with mock.patch("exact_design_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
             manifest = self.collect(FakeFigma())
         self.assertFalse(manifest["complete"])
         self.assertIn("larger than", manifest["failures"][0]["reason"])
         # Nor one an older release of this tool did keep.
         self.assertTrue(self.collect(FakeFigma())["complete"])
-        with mock.patch("exact_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
+        with mock.patch("exact_design_spec.collector.MAX_RAW_RESPONSE_BYTES", 64):
             self.assertFalse(self.collect(FakeFigma())["complete"])
 
     def test_a_directory_that_cannot_be_locked_is_said(self) -> None:
-        with mock.patch("exact_spec.collector.fcntl.flock", side_effect=OSError(77, "No locks")):
+        with mock.patch("exact_design_spec.collector.fcntl.flock", side_effect=OSError(77, "No locks")):
             self.assertTrue(self.collect(FakeFigma())["complete"])
         self.assertIn("cannot be locked (No locks)", self.err)
 

@@ -3,9 +3,9 @@ requires = ["setuptools>=68,<82"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "exact-spec"
+name = "exact-design-spec"
 version = "1.0.0"
-description = "Exact Spec for Figma: collect a pinned Figma file version, compile it into a Design IR with per-property accounting, and export an implementation spec nothing was silently dropped from."
+description = "Exact Design Spec for Figma: collect a pinned Figma file version, compile it into a Design IR with per-property accounting, and export an implementation spec nothing was silently dropped from."
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
@@ -16,7 +16,7 @@ dependencies = []
 verify = ["Pillow>=10,<13"]
 
 [project.scripts]
-exact-spec = "exact_spec.cli:main"
+exact-design-spec = "exact_design_spec.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

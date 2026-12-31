@@ -16,13 +16,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from exact_spec import compiler as compiler_module
-from exact_spec.cli import main
-from exact_spec.data_contract import (
+from exact_design_spec import compiler as compiler_module
+from exact_design_spec.cli import main
+from exact_design_spec.data_contract import (
     DataContractError,
     validate_data_contract_semantics,
 )
-from exact_spec.util import read_json, write_json
+from exact_design_spec.util import read_json, write_json
 
 from figma_fixture import frame_node, text_node, write_rest_input
 

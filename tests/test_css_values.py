@@ -13,7 +13,7 @@ import re
 import unittest
 from typing import Any
 
-from exact_spec.css_values import (
+from exact_design_spec.css_values import (
     collapse,
     css_color,
     css_gradient,

@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from exact_spec.util import safe_slug, sha256_file, write_json
+from exact_design_spec.util import safe_slug, sha256_file, write_json
 
 
 # 1x1 white PNG, the smallest reference screenshot the MCP path accepts.

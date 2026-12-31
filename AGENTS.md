@@ -12,9 +12,9 @@ A version is declared in seven files and one git tag, and they must always agree
 |---|---|
 | `pyproject.toml` | `version = "X.Y.Z"` |
 | `.claude-plugin/plugin.json` | `"version": "X.Y.Z"` |
-| `.claude-plugin/marketplace.json` | `"version"` of the `exact-spec` entry |
+| `.claude-plugin/marketplace.json` | `"version"` of the `exact-design-spec` entry |
 | `.codex-plugin/plugin.json` | `"version": "X.Y.Z"` |
-| `src/exact_spec/__init__.py` | `__version__ = "X.Y.Z"` |
+| `src/exact_design_spec/__init__.py` | `__version__ = "X.Y.Z"` |
 | `README.md` | version badge, `img.shields.io/badge/version-X.Y.Z-blue` |
 | `CHANGELOG.md` | topmost `## [X.Y.Z] — YYYY-MM-DD` heading |
 | git | annotated tag `vX.Y.Z` |

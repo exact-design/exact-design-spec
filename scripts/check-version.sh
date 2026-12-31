@@ -39,16 +39,16 @@ def changelog_version(text):
 claude_plugin = json.loads(read(".claude-plugin/plugin.json"))
 codex_plugin = json.loads(read(".codex-plugin/plugin.json"))
 marketplace = json.loads(read(".claude-plugin/marketplace.json"))
-entries = [p for p in marketplace["plugins"] if p.get("name") == "exact-spec"]
+entries = [p for p in marketplace["plugins"] if p.get("name") == "exact-design-spec"]
 if len(entries) != 1:
-    raise SystemExit("marketplace.json must list exact-spec exactly once")
+    raise SystemExit("marketplace.json must list exact-design-spec exactly once")
 
 values = {
     "pyproject.toml": one(r'^version = "([^"]+)"$', table(read("pyproject.toml"), "project"), "pyproject [project] version"),
     ".claude-plugin/plugin.json": claude_plugin["version"],
     ".claude-plugin/marketplace.json": entries[0]["version"],
     ".codex-plugin/plugin.json": codex_plugin["version"],
-    "src/exact_spec/__init__.py": one(r'^__version__ = "([^"]+)"$', read("src/exact_spec/__init__.py"), "__version__"),
+    "src/exact_design_spec/__init__.py": one(r'^__version__ = "([^"]+)"$', read("src/exact_design_spec/__init__.py"), "__version__"),
     "README.md": one(r'img\.shields\.io/badge/version-([0-9][^-"]*)-', read("README.md"), "README version badge"),
     "CHANGELOG.md": changelog_version(read("CHANGELOG.md")),
 }

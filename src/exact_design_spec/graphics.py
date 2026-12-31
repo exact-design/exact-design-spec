@@ -34,7 +34,7 @@ from .util import read_json, safe_slug
 
 # What was downloaded, so that the next run asks only for the rest. Its name says
 # whose it is, because the directory may be the project's own.
-GRAPHICS_MANIFEST = ".exact-spec-graphics.json"
+GRAPHICS_MANIFEST = ".exact-design-spec-graphics.json"
 
 
 def _svg_problem(body: bytes) -> str | None:

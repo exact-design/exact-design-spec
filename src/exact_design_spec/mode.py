@@ -9,10 +9,10 @@ how a session that only wanted a spec ends up running a verification.
 
 So the harness ships in `extract` mode. Verification commands refuse to run
 until someone unlocks `verify` mode on purpose, either per directory tree
-(`exact-spec mode --set verify`, which writes
-`<cwd>/.exact-spec/mode.json`; the nearest such file at or above the
+(`exact-design-spec mode --set verify`, which writes
+`<cwd>/.exact-design-spec/mode.json`; the nearest such file at or above the
 current directory applies, so a subdirectory inherits its project's mode)
-or per process (`EXACT_SPEC_MODE=verify`). A valid environment value
+or per process (`EXACT_DESIGN_SPEC_MODE=verify`). A valid environment value
 wins over the file so CI can pin a mode without touching the working tree;
 an invalid value in either place is ignored and resolution falls through to
 the next source, so a typo can never unlock on its own.
@@ -30,8 +30,8 @@ EXTRACT_MODE = "extract"
 VERIFY_MODE = "verify"
 MODES = (EXTRACT_MODE, VERIFY_MODE)
 
-MODE_ENV = "EXACT_SPEC_MODE"
-STATE_DIR_NAME = ".exact-spec"
+MODE_ENV = "EXACT_DESIGN_SPEC_MODE"
+STATE_DIR_NAME = ".exact-design-spec"
 MODE_FILE_NAME = "mode.json"
 
 # Commands that only read Figma and write documents. They never look at an
@@ -132,7 +132,7 @@ def locked_message(command: str) -> str:
         f"'{command}' is a verification command and verification mode is "
         "locked (the harness ships in extract mode: collect, compile, "
         "export-design, collect-graphics, export-copy). Unlock it on purpose with\n"
-        "  exact-spec mode --set verify        # this directory tree, "
-        "writes .exact-spec/mode.json\n"
+        "  exact-design-spec mode --set verify        # this directory tree, "
+        "writes .exact-design-spec/mode.json\n"
         f"or  {MODE_ENV}=verify                      # this process only"
     )

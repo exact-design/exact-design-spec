@@ -10,13 +10,13 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from exact_spec import __version__
-from exact_spec.assets import _download_asset, vendor_assets
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import export_design
-from exact_spec.report import render_report
-from exact_spec.util import read_json, resolve_within, write_json
-from exact_spec.validators import (
+from exact_design_spec import __version__
+from exact_design_spec.assets import _download_asset, vendor_assets
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
+from exact_design_spec.report import render_report
+from exact_design_spec.util import read_json, resolve_within, write_json
+from exact_design_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,
@@ -142,7 +142,7 @@ class HarnessTest(unittest.TestCase):
         self.assertTrue(result["passed"], result["defects"])
         report = render_report(result, output)
         self.assertTrue(report.exists())
-        self.assertIn("Exact Spec gate", report.read_text(encoding="utf-8"))
+        self.assertIn("Exact Design Spec gate", report.read_text(encoding="utf-8"))
 
     def test_copy_geometry_and_visual_drift_are_hard_failures(self) -> None:
         self._compile()
@@ -263,7 +263,7 @@ class HarnessTest(unittest.TestCase):
             )
 
         with patch(
-            "exact_spec.assets._download_asset",
+            "exact_design_spec.assets._download_asset",
             side_effect=fake_download,
         ):
             result = vendor_assets(self.bundle)
@@ -311,7 +311,7 @@ class HarnessTest(unittest.TestCase):
                     expected_format="svg",
                 )
         self.assertEqual(
-            requests[0].get_header("User-agent"), f"exact-spec/{__version__}"
+            requests[0].get_header("User-agent"), f"exact-design-spec/{__version__}"
         )
 
     def test_an_mcp_screenshot_gets_the_same_png_header_check(self) -> None:

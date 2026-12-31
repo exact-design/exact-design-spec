@@ -15,11 +15,11 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.cli import main
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.copy_export import export_copy
-from exact_spec.design_export import export_design
-from exact_spec.util import read_json, write_json
+from exact_design_spec.cli import main
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.copy_export import export_copy
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import read_json, write_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 

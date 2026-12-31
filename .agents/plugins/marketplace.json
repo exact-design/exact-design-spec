@@ -1,11 +1,11 @@
 {
-  "name": "exact-spec",
+  "name": "exact-design-spec",
   "interface": {
-    "displayName": "Exact Spec for Figma"
+    "displayName": "Exact Design Spec"
   },
   "plugins": [
     {
-      "name": "exact-spec",
+      "name": "exact-design-spec",
       "source": {
         "source": "local",
         "path": "./"

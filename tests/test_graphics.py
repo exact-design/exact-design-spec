@@ -12,9 +12,9 @@ import json
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from exact_spec.cli import main
-from exact_spec.collector import CollectOptions, CollectorError, HTTPResponse
-from exact_spec.graphics import GRAPHICS_MANIFEST, GraphicsCollector
+from exact_design_spec.cli import main
+from exact_design_spec.collector import CollectOptions, CollectorError, HTTPResponse
+from exact_design_spec.graphics import GRAPHICS_MANIFEST, GraphicsCollector
 from test_collect_limits import LIMITED, PNG, TOKEN, CollectCase, FakeFigma, status
 
 
@@ -205,7 +205,7 @@ class GraphicsTest(CollectCase):
                 )
 
             output = io.StringIO()
-            with mock.patch("exact_spec.cli.CollectOptions", options), \
+            with mock.patch("exact_design_spec.cli.CollectOptions", options), \
                     contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
                 returned = main([
                     "collect-graphics", "--bundle", str(self.bundle), "--node-ids", f"5:0{code}",

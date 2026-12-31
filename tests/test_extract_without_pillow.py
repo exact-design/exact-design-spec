@@ -18,7 +18,7 @@ import unittest
 import warnings
 from pathlib import Path
 
-from exact_spec.util import read_png_size
+from exact_design_spec.util import read_png_size
 
 from figma_fixture import PNG_BASE64, box, frame_node, solid, text_node, write_rest_input
 
@@ -93,14 +93,14 @@ class ExtractPathWithoutPillowTest(unittest.TestCase):
             **os.environ,
             "PYTHONPATH": os.pathsep.join([str(blocker), str(REPOSITORY_ROOT / "src")]),
         }
-        self.env.pop("EXACT_SPEC_MODE", None)
+        self.env.pop("EXACT_DESIGN_SPEC_MODE", None)
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
     def _run(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, "-m", "exact_spec", *args],
+            [sys.executable, "-m", "exact_design_spec", *args],
             cwd=self.root,
             env=self.env,
             capture_output=True,

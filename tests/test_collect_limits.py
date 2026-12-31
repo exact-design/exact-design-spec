@@ -26,8 +26,8 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from exact_spec.cli import main
-from exact_spec.collector import (
+from exact_design_spec.cli import main
+from exact_design_spec.collector import (
     MAX_TOTAL_WAIT_SECONDS,
     MAX_URL_LENGTH,
     RATE_LIMIT_DOCS_URL,
@@ -37,7 +37,7 @@ from exact_spec.collector import (
     HTTPResponse,
     _human_duration,
 )
-from exact_spec.util import read_json, sha256_file
+from exact_design_spec.util import read_json, sha256_file
 from figma_fixture import PNG_BASE64, frame_node, text_node
 
 
@@ -187,7 +187,7 @@ class CollectCase(unittest.TestCase):
         options = functools.partial(
             CollectOptions, transport=figma, image_transport=figma, sleep=self.sleep
         )
-        with mock.patch("exact_spec.cli.CollectOptions", options), contextlib.redirect_stdout(
+        with mock.patch("exact_design_spec.cli.CollectOptions", options), contextlib.redirect_stdout(
             output
         ), contextlib.redirect_stderr(errors):
             code = main(

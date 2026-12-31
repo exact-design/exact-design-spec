@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import export_design
-from exact_spec.util import read_json, write_json
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import read_json, write_json
 
 from figma_fixture import box, frame_node, rgba, solid, text_node, write_rest_input
 

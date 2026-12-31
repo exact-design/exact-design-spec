@@ -5,16 +5,16 @@
 
 ## [1.0.0] — 2026-12-18
 
-제품 이름을 **Exact Spec for Figma** 로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
+제품 이름을 **Exact Design Spec** 로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
 
 ### 변경 (호환성 깨짐)
 
-- **이름 변경.** 플러그인·마켓플레이스 `exact-spec`(설치 id `exact-spec@exact-spec`), 표시 이름 "Exact Spec for Figma",
-  파이썬 배포 이름 `exact-spec`, import 패키지 `exact_spec`(`src/figma_lossless` → `src/exact_spec`), 콘솔 스크립트
-  `exact-spec`, `python -m exact_spec`. 스킬은 `skills/verify-design` → `skills/exact-spec`(호출은 `/exact-spec`).
+- **이름 변경.** 플러그인·마켓플레이스 `exact-design-spec`(설치 id `exact-design-spec@exact-design-spec`), 표시 이름 "Exact Design Spec",
+  파이썬 배포 이름 `exact-design-spec`, import 패키지 `exact_design_spec`(`src/figma_lossless` → `src/exact_design_spec`), 콘솔 스크립트
+  `exact-design-spec`, `python -m exact_design_spec`. 스킬은 `skills/verify-design` → `skills/exact-design-spec`(호출은 `/exact-design-spec`).
   Figma 의 브랜드 지침이 제품 이름 안의 "Figma"/"Fig" 를 금지해, "for Figma" 는 설명어로만 둡니다.
-- **환경변수** `FIGMA_LOSSLESS_*` → `EXACT_SPEC_*`(`MODE`, `CACHE_DIR`, `NO_BOOTSTRAP`). **모드 디렉터리**
-  `.figma-lossless/` → `.exact-spec/`, **캐시** `~/.cache/figma-lossless` → `~/.cache/exact-spec`.
+- **환경변수** `FIGMA_LOSSLESS_*` → `EXACT_DESIGN_SPEC_*`(`MODE`, `CACHE_DIR`, `NO_BOOTSTRAP`). **모드 디렉터리**
+  `.figma-lossless/` → `.exact-design-spec/`, **캐시** `~/.cache/figma-lossless` → `~/.cache/exact-design-spec`.
   Figma 자격증명 이름(`~/.figma-token`, `FIGMA_TOKEN`)은 그대로입니다. 호환 shim 은 없습니다.
 - **강제 훅을 모두 제거했습니다**(`hooks/` 와 훅 테스트, 매니페스트·문서·스킬의 훅 언급). 세션 종료 차단,
   게이트 허용치 편집 승인 요구, `harness_hook.py pause/reset/scope` 가 사라집니다. 이 도구에서 이점이 확인되지
@@ -22,7 +22,7 @@
 - **검증 모드는 잠긴 실험 기능입니다.** 모드 잠금(`mode.py`)·`validate`·캡처 어댑터·`propose-*` 는 그대로이고
   문서에 "experimental" 로 표시했습니다. 훅이 없으므로 `mode --set verify` 는 더 이상 훅을 켜지 않습니다.
 - **Pillow 는 선택 의존성입니다.** 추출 경로는 표준 라이브러리만 씁니다. 검증 모드용 `verify` extra
-  (`pip install "exact-spec[verify] @ git+https://github.com/joonseong11/exact-spec"`)로 옮겼습니다.
+  (`pip install "exact-design-spec[verify] @ git+https://github.com/joonseong11/exact-design-spec"`)로 옮겼습니다.
   플러그인 런처(`run_harness.py`)는 검증 명령에서만 격리 가상환경을 만들고, 추출 명령은 일반 `python3` 로 돕니다.
 - **`spec.md` 의 형식이 바뀌었습니다.** 레이어 하나가 한 줄입니다. 위치와 크기, 레이아웃, 색, 글꼴, 효과를 CSS
   값과 평범한 낱말로 적고, 기본값과 보이지 않는 값은 적지 않습니다. 공개 파일에서 받은 화면 35개로 재면 원본 REST
@@ -39,7 +39,7 @@
   레이어의 문구도 들어가고, 항목마다 `visible` 필드(CSV 는 마지막 열)가 붙습니다. 검증 모드는 지금까지처럼
   다듬은 값을 따로 씁니다.
 - **`compile --rest-input` 만 주면 같은 디렉터리의 MCP 캡처를 읽지 않습니다.** 함께 컴파일하려면 `--input` 을 줍니다.
-- 저장소 주소는 `https://github.com/joonseong11/exact-spec` 입니다.
+- 저장소 주소는 `https://github.com/joonseong11/exact-design-spec` 입니다.
 
 ### 수정 — 스펙에서 조용히 빠지던 것
 
@@ -138,7 +138,7 @@
   앞 명령이 실패하면 뒤 명령이 이전 증거로 spec 을 만들지 않도록 `&&` 로 이었습니다.
 - **다른 버전을 실행하던 스킬.** 스킬은 자기 디렉터리의 실행 파일을 씁니다. 그 경로를 모를 때만 설치된 사본을 찾고,
   마켓플레이스 사본은 설치된 것이 없을 때만 씁니다. `CLAUDE_PLUGIN_ROOT` 가 없는 환경(Codex 등)에서도 동작합니다.
-- **버전.** `exact_spec.__version__` 이 `0.1.0` 이었습니다. 모든 버전 선언을 `1.0.0` 으로 맞추고
+- **버전.** `exact_design_spec.__version__` 이 `0.1.0` 이었습니다. 모든 버전 선언을 `1.0.0` 으로 맞추고
   `scripts/check-version.sh`·CI 가 검사합니다. `vendor-assets` 의 User-Agent 도 이 값을 씁니다.
 
 ### 문서

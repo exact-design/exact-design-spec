@@ -17,10 +17,10 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.cli import main
-from exact_spec.report import render_report
-from exact_spec.util import read_json, write_json
-from exact_spec.validators import (
+from exact_design_spec.cli import main
+from exact_design_spec.report import render_report
+from exact_design_spec.util import read_json, write_json
+from exact_design_spec.validators import (
     DEFAULT_CONFIG,
     GateValidator,
     ValidateOptions,

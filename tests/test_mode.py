@@ -16,8 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from exact_spec import mode as mode_module
-from exact_spec.cli import main
+from exact_design_spec import mode as mode_module
+from exact_design_spec.cli import main
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = REPOSITORY_ROOT / "adapters" / "playwright-capture.mjs"
@@ -34,7 +34,7 @@ LOCKED_COMMANDS = (
 
 def extract_env(base: dict | None = None) -> dict:
     env = dict(os.environ if base is None else base)
-    env.pop("EXACT_SPEC_MODE", None)
+    env.pop("EXACT_DESIGN_SPEC_MODE", None)
     return env
 
 
@@ -48,7 +48,7 @@ class ResolveModeTest(unittest.TestCase):
     def test_mode_file_unlocks_verify(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = mode_module.set_mode("verify", directory)
-            self.assertEqual(path, Path(directory) / ".exact-spec" / "mode.json")
+            self.assertEqual(path, Path(directory) / ".exact-design-spec" / "mode.json")
             self.assertEqual(
                 mode_module.resolve_mode(directory, environ={}), ("verify", "file")
             )
@@ -63,7 +63,7 @@ class ResolveModeTest(unittest.TestCase):
             mode_module.set_mode("verify", directory)
             self.assertEqual(
                 mode_module.resolve_mode(
-                    directory, environ={"EXACT_SPEC_MODE": "extract"}
+                    directory, environ={"EXACT_DESIGN_SPEC_MODE": "extract"}
                 ),
                 ("extract", "env"),
             )
@@ -75,7 +75,7 @@ class ResolveModeTest(unittest.TestCase):
             target.write_text('{"mode": "yes please"}', encoding="utf-8")
             self.assertEqual(
                 mode_module.resolve_mode(
-                    directory, environ={"EXACT_SPEC_MODE": "VERIFY"}
+                    directory, environ={"EXACT_DESIGN_SPEC_MODE": "VERIFY"}
                 ),
                 ("extract", "default"),
             )
@@ -156,7 +156,7 @@ class CliLockTest(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(out)
         self.assertEqual(payload["mode"], "verify")
-        self.assertTrue((self.cwd / ".exact-spec" / "mode.json").exists())
+        self.assertTrue((self.cwd / ".exact-design-spec" / "mode.json").exists())
 
         code, out, _ = self._capture(["mode"])
         self.assertEqual(json.loads(out), {"mode": "verify", "source": "file"})
@@ -184,13 +184,13 @@ class CliLockTest(unittest.TestCase):
             self.assertEqual(raised.exception.code, 0, argv)
 
     def test_set_reports_the_effective_mode_when_the_environment_overrides(self) -> None:
-        with mock.patch.dict(os.environ, {"EXACT_SPEC_MODE": "verify"}):
+        with mock.patch.dict(os.environ, {"EXACT_DESIGN_SPEC_MODE": "verify"}):
             code, out, err = self._capture(["mode", "--set", "extract"])
         self.assertEqual(code, 0)
         payload = json.loads(out)
         self.assertEqual((payload["mode"], payload["source"], payload["fileMode"]), ("verify", "env", "extract"))
         self.assertIn("overrides", err)
-        with mock.patch.dict(os.environ, {"EXACT_SPEC_MODE": "extract"}):
+        with mock.patch.dict(os.environ, {"EXACT_DESIGN_SPEC_MODE": "extract"}):
             code, out, _ = self._capture(["mode", "--set", "verify"])
         self.assertEqual(json.loads(out)["mode"], "extract")
         # Without the override the file speaks for itself.

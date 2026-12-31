@@ -1428,7 +1428,7 @@ class FigmaCollector:
             response = self._send(
                 self.image_transport,
                 image_url,
-                {"User-Agent": f"exact-spec/{__version__}"},
+                {"User-Agent": f"exact-design-spec/{__version__}"},
             )
         except _RunStopped as stopped:
             return None, self._stop(stopped)

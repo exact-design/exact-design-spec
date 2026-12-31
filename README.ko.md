@@ -1,4 +1,4 @@
-# Exact Spec for Figma
+# Exact Design Spec
 
 [English](./README.md)
 
@@ -57,15 +57,15 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
 **1. 플러그인 설치.** Claude Code 에서는:
 
 ```bash
-claude plugin marketplace add joonseong11/exact-spec
-claude plugin install exact-spec@exact-spec
+claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
 ```
 
 Codex 에서는:
 
 ```bash
-codex plugin marketplace add joonseong11/exact-spec
-codex plugin add exact-spec@exact-spec
+codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
 ```
 
 **2. Figma 토큰.** personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 스코프는 `file_content:read`(필수)와 `file_metadata:read`(권장, 실행마다 [횟수 제한이 있는 요청](#figma-요청-제한)을 한 번 아낍니다)입니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
@@ -73,7 +73,7 @@ codex plugin add exact-spec@exact-spec
 **3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다.
 
 ```text
-/exact-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+/exact-design-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
 에이전트가 프레임을 수집·컴파일해 `spec.md` 를 건넵니다. 나중에 검증을 돌릴 의무는 생기지 않습니다.
@@ -83,7 +83,7 @@ codex plugin add exact-spec@exact-spec
 git 에서 한 번 설치합니다(PyPI·npm 패키지는 없습니다).
 
 ```bash
-pipx install git+https://github.com/joonseong11/exact-spec
+pipx install git+https://github.com/joonseong11/exact-design-spec
 ```
 
 `uv tool install` 도 같은 주소를 받습니다. 명령은 세 개입니다. 두 값 모두 프레임 URL 에서 가져옵니다. 파일 키는 `/design/` 다음 부분이고, `node-id=12-34` 는 `12:34` 로 바꿉니다. 프레임이 여럿이면 쉼표로 잇습니다.
@@ -93,64 +93,64 @@ FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 `&&` 를 빼지 마세요. 빼면 `collect` 가 실패해도 이전 실행이 남긴 증거로 spec 이 만들어집니다. 같은 이유로 디렉터리는 Figma 파일마다 따로 두세요.
 
 렌더 이미지만 받지 못했을 때도 `collect` 는 `2` 로 끝나고, 출력에 `"complete": true` 와 `"imagesComplete": false` 가 나옵니다. spec 은 그 이미지를 쓰지 않으니 나머지 두 명령을 그대로 실행하면 됩니다. 이미지가 필요하면 나중에 `collect` 를 다시 실행하세요.
 
-설치 없이 실행하려면 모든 `exact-spec` 앞에 `uvx --from git+https://github.com/joonseong11/exact-spec` 을 붙입니다. 아래 예시도 마찬가지입니다.
+설치 없이 실행하려면 모든 `exact-design-spec` 앞에 `uvx --from git+https://github.com/joonseong11/exact-design-spec` 을 붙입니다. 아래 예시도 마찬가지입니다.
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 구현할 필요가 없는 레이어를 안쪽까지 통째로 빼려면:
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
 ```
 
 일부 화면만 내보내려면(spec 에 번들의 화면 중 몇 개를 다루는지 적힙니다):
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
 ```
 
 JSON 으로 받으면 숨은 레이어와 컴파일된 값이 모두 들어 있습니다. Markdown 에 줄마다 Figma 노드 id 를 붙이거나, 디버깅용으로 Figma 가 준 속성을 줄마다 모두 적을 수도 있습니다.
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
 spec 이 가리키는 아이콘과 일러스트를 spec 과 같은 버전의 SVG 로 받으려면 다음 명령을 씁니다. 그 버전으로 이미 받은 파일은 다시 요청하지 않습니다. 사진이면 `--format png` 를 붙입니다.
 
 ```bash
-exact-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+exact-design-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
 메시지 카탈로그와 대조할 문구만 JSON 이나 CSV 로 뽑으려면:
 
 ```bash
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
 ```
 
 설치하지 않고 소스 체크아웃에서 실행하려면:
 
 ```bash
-PYTHONPATH=src python3 -m exact_spec --help
+PYTHONPATH=src python3 -m exact_design_spec --help
 ```
 
 ### 토큰 처리
@@ -198,8 +198,8 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 `compile` 은 화면이 빠져도 `0` 으로 끝납니다. 막는 쪽은 내보내기입니다. 그래도 내보내려면 아래처럼 합니다. 빠진 화면은 spec 에 적히고, 문구 내보내기에서는 stderr 와 출력 요약에 남습니다.
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
 이 버전이 모르거나 표현하지 못하는 속성은 내보내기를 막지 않습니다. spec 에 표시하고 개수를 stderr 로 알립니다.
@@ -254,7 +254,7 @@ Benchmark results will be published here.
 
 | 문서 | 언제 읽나 |
 |---|---|
-| [스킬](./skills/exact-spec/SKILL.md) | 에이전트가 따르는 절차 |
+| [스킬](./skills/exact-design-spec/SKILL.md) | 에이전트가 따르는 절차 |
 | [아키텍처](./docs/architecture.md) | 수집·컴파일·내보내기가 어떻게 나뉘는지 |
 | [검증 모드](./docs/verification.md) | 실험적 게이트와 설정 |
 | [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |

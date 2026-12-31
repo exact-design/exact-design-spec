@@ -30,9 +30,9 @@ from typing import Any
 
 from PIL import Image
 
-from exact_spec.report import render_report
-from exact_spec.util import write_json
-from exact_spec.validators import GateValidator, ValidateOptions
+from exact_design_spec.report import render_report
+from exact_design_spec.util import write_json
+from exact_design_spec.validators import GateValidator, ValidateOptions
 
 from canonical_bundle import attach_accounting, clean_accounting
 

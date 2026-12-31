@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-import exact_spec.reuse_proposal as reuse_proposal_module
-import exact_spec.slot_proposal as slot_proposal_module
-from exact_spec.cli import main
-from exact_spec.reuse_proposal import propose_reuse
-from exact_spec.util import read_json, write_json
+import exact_design_spec.reuse_proposal as reuse_proposal_module
+import exact_design_spec.slot_proposal as slot_proposal_module
+from exact_design_spec.cli import main
+from exact_design_spec.reuse_proposal import propose_reuse
+from exact_design_spec.util import read_json, write_json
 
 from verify_mode import unlock_verify_mode
 

@@ -663,7 +663,7 @@ def _screen_title(screen: dict[str, Any]) -> str:
 
 
 def _provenance(screens: list[dict[str, Any]]) -> str:
-    parts = [f"Exact Spec for Figma {__version__}"]
+    parts = [f"Exact Design Spec {__version__}"]
     sources = dict.fromkeys(
         (evidence.get("fileName"), evidence.get("fileVersion"))
         for screen in screens
@@ -686,7 +686,7 @@ def _before_you_start(screen: dict[str, Any], writer: ScreenWriter) -> list[str]
         lines.append(
             "- ⚠ This screen has no REST evidence (it comes from a Figma MCP capture), "
             "so this spec cannot say what is missing from it. Collect it with "
-            "`exact-spec collect` for a complete one."
+            "`exact-design-spec collect` for a complete one."
         )
     if writer.graphics:
         listed = ", ".join(

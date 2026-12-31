@@ -26,9 +26,9 @@ SOURCE_ROOT = PLUGIN_ROOT / "src"
 # asserted by the test suite.
 HARNESS_DEPENDENCIES = ("Pillow>=10,<13",)
 
-BOOTSTRAP_MARKER = "EXACT_SPEC_BOOTSTRAPPED"
-DISABLE_BOOTSTRAP = "EXACT_SPEC_NO_BOOTSTRAP"
-CACHE_OVERRIDE = "EXACT_SPEC_CACHE_DIR"
+BOOTSTRAP_MARKER = "EXACT_DESIGN_SPEC_BOOTSTRAPPED"
+DISABLE_BOOTSTRAP = "EXACT_DESIGN_SPEC_NO_BOOTSTRAP"
+CACHE_OVERRIDE = "EXACT_DESIGN_SPEC_CACHE_DIR"
 
 MANUAL_INSTALL_HINT = (
     "error: Pillow is required for verify-mode commands. Install this plugin "
@@ -43,7 +43,7 @@ def _cache_root() -> Path:
         return Path(override)
     xdg = os.environ.get("XDG_CACHE_HOME")
     base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "exact-spec"
+    return base / "exact-design-spec"
 
 
 def _venv_dir() -> Path:
@@ -66,7 +66,7 @@ def _ensure_environment():
     """Return an interpreter that satisfies the harness dependencies, or None."""
     venv = _venv_dir()
     python = _venv_python(venv)
-    stamp = venv / ".exact-spec-deps"
+    stamp = venv / ".exact-design-spec-deps"
     fingerprint = _dependency_fingerprint()
 
     if python.exists() and stamp.is_file():
@@ -78,14 +78,14 @@ def _ensure_environment():
             return python
 
     print(
-        "exact-spec: preparing an isolated Python environment at "
+        "exact-design-spec: preparing an isolated Python environment at "
         f"{venv} (first run only)",
         file=sys.stderr,
     )
     try:
         venv.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        print(f"exact-spec: cannot create {venv.parent}: {error}", file=sys.stderr)
+        print(f"exact-design-spec: cannot create {venv.parent}: {error}", file=sys.stderr)
         return None
 
     if not python.exists():
@@ -94,7 +94,7 @@ def _ensure_environment():
         )
         if created.returncode != 0 or not python.exists():
             print(
-                "exact-spec: failed to create a virtual environment. Ensure "
+                "exact-design-spec: failed to create a virtual environment. Ensure "
                 "the 'venv' module is available for this interpreter.",
                 file=sys.stderr,
             )
@@ -114,7 +114,7 @@ def _ensure_environment():
     )
     if installed.returncode != 0:
         print(
-            "exact-spec: failed to install harness dependencies. Network "
+            "exact-design-spec: failed to install harness dependencies. Network "
             "access is required for this one-time setup.",
             file=sys.stderr,
         )
@@ -123,7 +123,7 @@ def _ensure_environment():
     try:
         stamp.write_text(fingerprint, encoding="utf-8")
     except OSError as error:
-        print(f"exact-spec: cannot record {stamp}: {error}", file=sys.stderr)
+        print(f"exact-design-spec: cannot record {stamp}: {error}", file=sys.stderr)
         return None
     return python
 
@@ -157,9 +157,9 @@ def _command(argv: list[str]) -> str | None:
 
 def main() -> int:
     sys.path.insert(0, str(SOURCE_ROOT))
-    from exact_spec.mode import EXTRACT_COMMANDS
+    from exact_design_spec.mode import EXTRACT_COMMANDS
 
-    from exact_spec.cli import main as harness_main
+    from exact_design_spec.cli import main as harness_main
 
     argv = sys.argv[1:]
     command = _command(argv)

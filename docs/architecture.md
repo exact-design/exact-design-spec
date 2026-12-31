@@ -1,4 +1,4 @@
-# Exact Spec for Figma 아키텍처
+# Exact Design Spec 아키텍처
 
 공개 제품의 범위는 수집(`collect`) → 컴파일(`compile`) → 내보내기(`export-design`·`export-copy`)입니다. 아래의 게이트와 완료 기준은 잠겨 있는 **실험적 검증 모드**의 설계이고, 강제 훅은 1.0 에서 은퇴했습니다([검증 모드](./verification.md)).
 

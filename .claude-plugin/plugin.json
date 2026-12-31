@@ -1,13 +1,13 @@
 {
-  "name": "exact-spec",
+  "name": "exact-design-spec",
   "version": "1.0.0",
   "description": "Collect a pinned Figma file version, compile it with per-property accounting, and export an implementation spec (spec.md) and copy.json that nothing was silently dropped from.",
   "author": {
     "name": "joonseong11",
     "url": "https://github.com/joonseong11"
   },
-  "homepage": "https://github.com/joonseong11/exact-spec#readme",
-  "repository": "https://github.com/joonseong11/exact-spec",
+  "homepage": "https://github.com/joonseong11/exact-design-spec#readme",
+  "repository": "https://github.com/joonseong11/exact-design-spec",
   "license": "MIT",
   "keywords": [
     "figma",

@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.cli import main
-from exact_spec.compiler import (
+from exact_design_spec.cli import main
+from exact_design_spec.compiler import (
     CanonicalMapper,
     CompileOptions,
     DesignCompiler,
@@ -16,8 +16,8 @@ from exact_spec.compiler import (
     linear_gradient,
     paint_hex,
 )
-from exact_spec.util import read_json, write_json
-from exact_spec.validators import (
+from exact_design_spec.util import read_json, write_json
+from exact_design_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,

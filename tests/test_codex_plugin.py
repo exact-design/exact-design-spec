@@ -12,10 +12,10 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-PLUGIN_NAME = "exact-spec"
-MARKETPLACE_NAME = "exact-spec"
+PLUGIN_NAME = "exact-design-spec"
+MARKETPLACE_NAME = "exact-design-spec"
 LAUNCHER = (
-    REPOSITORY_ROOT / "skills" / "exact-spec" / "scripts" / "run_harness.py"
+    REPOSITORY_ROOT / "skills" / "exact-design-spec" / "scripts" / "run_harness.py"
 )
 
 
@@ -42,17 +42,17 @@ class PluginManifestTest(unittest.TestCase):
         self.assertEqual(manifest["skills"], "./skills/")
         self.assertTrue(
             (
-                REPOSITORY_ROOT / "skills" / "exact-spec" / "SKILL.md"
+                REPOSITORY_ROOT / "skills" / "exact-design-spec" / "SKILL.md"
             ).is_file()
         )
         skill_metadata = (
             REPOSITORY_ROOT
             / "skills"
-            / "exact-spec"
+            / "exact-design-spec"
             / "agents"
             / "openai.yaml"
         ).read_text(encoding="utf-8")
-        self.assertIn(f"${manifest['name']}:exact-spec", skill_metadata)
+        self.assertIn(f"${manifest['name']}:exact-design-spec", skill_metadata)
 
     def test_claude_manifest_matches_the_codex_manifest(self) -> None:
         claude = self._manifest(".claude-plugin")
@@ -153,7 +153,7 @@ class LauncherBootstrapTest(unittest.TestCase):
         environment = dict(os.environ)
         # The current interpreter already satisfies the dependencies, so assert
         # the fast path without allowing a network install to mask a regression.
-        environment["EXACT_SPEC_NO_BOOTSTRAP"] = "1"
+        environment["EXACT_DESIGN_SPEC_NO_BOOTSTRAP"] = "1"
         result = subprocess.run(
             [sys.executable, str(LAUNCHER), "--help"],
             cwd=Path(tempfile.gettempdir()),
@@ -163,12 +163,12 @@ class LauncherBootstrapTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Exact Spec for Figma", result.stdout)
+        self.assertIn("Exact Design Spec for Figma", result.stdout)
 
     def test_launcher_reports_a_clear_error_when_bootstrap_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             result = self._run_without_pillow(
-                directory, {"EXACT_SPEC_NO_BOOTSTRAP": "1"}
+                directory, {"EXACT_DESIGN_SPEC_NO_BOOTSTRAP": "1"}
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("Pillow is required", result.stderr)
@@ -181,7 +181,7 @@ class LauncherBootstrapTest(unittest.TestCase):
             blocker = Path(directory) / "blocker"
             blocker.write_text("not a directory\n", encoding="utf-8")
             result = self._run_without_pillow(
-                directory, {"EXACT_SPEC_CACHE_DIR": str(blocker / "cache")}
+                directory, {"EXACT_DESIGN_SPEC_CACHE_DIR": str(blocker / "cache")}
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("preparing an isolated Python environment", result.stderr)
@@ -196,7 +196,7 @@ class LauncherBootstrapTest(unittest.TestCase):
             for command in (["--help"], ["mode"], ["export-design", "--help"]):
                 result = self._run_without_pillow(
                     directory,
-                    {"EXACT_SPEC_CACHE_DIR": str(blocker / "cache")},
+                    {"EXACT_DESIGN_SPEC_CACHE_DIR": str(blocker / "cache")},
                     command,
                 )
                 self.assertEqual(result.returncode, 0, (command, result.stderr))
@@ -230,11 +230,11 @@ sys.meta_path.insert(0, _BlockPillow())
             encoding="utf-8",
         )
         environment = dict(os.environ)
-        environment.pop("EXACT_SPEC_NO_BOOTSTRAP", None)
-        environment.pop("EXACT_SPEC_CACHE_DIR", None)
-        environment.pop("EXACT_SPEC_BOOTSTRAPPED", None)
+        environment.pop("EXACT_DESIGN_SPEC_NO_BOOTSTRAP", None)
+        environment.pop("EXACT_DESIGN_SPEC_CACHE_DIR", None)
+        environment.pop("EXACT_DESIGN_SPEC_BOOTSTRAPPED", None)
         environment["PYTHONPATH"] = str(blocked)
-        environment["EXACT_SPEC_MODE"] = "verify"
+        environment["EXACT_DESIGN_SPEC_MODE"] = "verify"
         environment.update(overrides)
         argv = command or [
             "validate", "--bundle", "b", "--actual", "a.json", "--output", "r",
@@ -334,7 +334,7 @@ exports.chromium = {
                     str(output),
                 ],
                 cwd=target,
-                env={**os.environ, "EXACT_SPEC_MODE": "verify"},
+                env={**os.environ, "EXACT_DESIGN_SPEC_MODE": "verify"},
                 capture_output=True,
                 text=True,
                 check=False,

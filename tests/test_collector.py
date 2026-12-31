@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from exact_spec.collector import (
+from exact_design_spec.collector import (
     CollectOptions,
     CollectorError,
     FigmaCollector,
@@ -16,7 +16,7 @@ from exact_spec.collector import (
     _parse_token_file,
     resolve_token,
 )
-from exact_spec.util import read_json, sha256_file, write_json
+from exact_design_spec.util import read_json, sha256_file, write_json
 
 
 def file_body(version: str, name: str = "Demo File") -> bytes:
@@ -360,10 +360,10 @@ class CollectorTest(unittest.TestCase):
     def test_cli_exits_2_when_a_response_version_mismatches(self) -> None:
         from unittest import mock
 
-        from exact_spec.cli import main
+        from exact_design_spec.cli import main
 
         transport = FakeTransport(self._version_handler(lambda node_id: "8"))
-        with mock.patch("exact_spec.collector.default_transport", transport):
+        with mock.patch("exact_design_spec.collector.default_transport", transport):
             with mock.patch("sys.stdout", new=__import__("io").StringIO()):
                 code = main(
                     [

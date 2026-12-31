@@ -1,4 +1,4 @@
-# Exact Spec for Figma
+# Exact Design Spec
 
 [한국어](./README.ko.md)
 
@@ -57,15 +57,15 @@ Positions are measured from the screen's corner, sizes are CSS px, and text is q
 **1. Install the plugin.** In Claude Code:
 
 ```bash
-claude plugin marketplace add joonseong11/exact-spec
-claude plugin install exact-spec@exact-spec
+claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
 ```
 
 In Codex:
 
 ```bash
-codex plugin marketplace add joonseong11/exact-spec
-codex plugin add exact-spec@exact-spec
+codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
 ```
 
 **2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
@@ -73,7 +73,7 @@ codex plugin add exact-spec@exact-spec
 **3. Ask the agent.** Paste the link to your own frame:
 
 ```text
-/exact-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+/exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
 The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
@@ -83,7 +83,7 @@ The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obli
 Install once from git (there is no PyPI or npm package):
 
 ```bash
-pipx install git+https://github.com/joonseong11/exact-spec
+pipx install git+https://github.com/joonseong11/exact-design-spec
 ```
 
 `uv tool install` takes the same address. Then three commands. Both values come from the frame's URL: the file key is the part after `/design/`, and `node-id=12-34` becomes `12:34`. Separate several frames with commas.
@@ -93,64 +93,64 @@ FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 Keep the `&&`. Without it, a failed `collect` is followed by a spec made from whatever an earlier run left behind. Give each Figma file its own directory for the same reason.
 
 If only rendered images failed, `collect` still exits `2` and prints `"complete": true` with `"imagesComplete": false`. The spec does not use those images, so run the other two commands anyway. Run `collect` again later if you want the pictures.
 
-To run all this without installing anything, put `uvx --from git+https://github.com/joonseong11/exact-spec` in front of every `exact-spec`, in the examples below as well:
+To run all this without installing anything, put `uvx --from git+https://github.com/joonseong11/exact-design-spec` in front of every `exact-design-spec`, in the examples below as well:
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-uvx --from git+https://github.com/joonseong11/exact-spec exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 Leave out layers nobody should build, with everything inside them:
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
 ```
 
 Export some of the screens. The spec says how many of the bundle's screens it covers:
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
 ```
 
 Get the content as JSON, with hidden layers and every compiled value. Or keep Markdown and end every line with its Figma node id, or print every property Figma returned under each line, for debugging:
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
 ```
 
 Download the icons and illustrations the spec names, as SVG and at the version it was made from. Files already there at that version are not asked for again. For a photo, add `--format png`:
 
 ```bash
-exact-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+exact-design-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
 ```
 
 Export only the copy, as JSON or CSV, to compare with a message catalog:
 
 ```bash
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
 ```
 
 From a source checkout, without installing:
 
 ```bash
-PYTHONPATH=src python3 -m exact_spec --help
+PYTHONPATH=src python3 -m exact_design_spec --help
 ```
 
 ### The token
@@ -198,8 +198,8 @@ A usage error, such as a misspelled option or a missing argument, exits `2` for 
 `compile` exits `0` even with screens missing. The exports are what refuse. To export anyway, with the missing screens named in the spec or, for copy, on stderr and in the printed summary:
 
 ```bash
-exact-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
-exact-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
 A property this version does not know, or cannot express, does not stop the export. It is marked in the spec and counted on stderr.
@@ -254,7 +254,7 @@ Benchmark results will be published here.
 
 | Doc | When to read |
 |---|---|
-| [Skill](./skills/exact-spec/SKILL.md) | The steps an agent follows |
+| [Skill](./skills/exact-design-spec/SKILL.md) | The steps an agent follows |
 | [Architecture](./docs/architecture.md) | How collection, compilation and export are split |
 | [Verify mode](./docs/verification.md) | The experimental gates and their setup |
 | [Gate design rationale](./docs/gate-design-rationale.md) | Why the gates judge the way they do |

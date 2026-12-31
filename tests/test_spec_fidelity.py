@@ -16,10 +16,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 
-from exact_spec.cli import main
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import export_design
-from exact_spec.util import read_json
+from exact_design_spec.cli import main
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import read_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 

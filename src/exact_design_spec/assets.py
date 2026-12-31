@@ -132,7 +132,7 @@ def _download_asset(
     _validate_asset_url(source_url)
     request = urllib.request.Request(
         source_url,
-        headers={"User-Agent": f"exact-spec/{__version__}"},
+        headers={"User-Agent": f"exact-design-spec/{__version__}"},
     )
     opener = urllib.request.build_opener(_FigmaOnlyRedirectHandler())
     chunks = []

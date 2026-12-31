@@ -4,24 +4,24 @@
 
 이 문서는 **검증 모드**의 전부입니다: 게이트 12개, 실행 절차, 설정, 승인 편차, 그리고 왜 이렇게 설계했는지. 추출만 쓴다면 읽을 필요가 없습니다 — [README](../README.ko.md)의 추출 절차로 충분합니다.
 
-검증 모드는 기본으로 **잠겨** 있습니다. 구현물·dev 서버·Playwright·계약 파일이 있고, 구현을 기계로 판정받기로 했을 때 직접 풉니다. Pillow 가 필요하므로 `pip install "exact-spec[verify] @ git+https://github.com/joonseong11/exact-spec"` 처럼 `verify` extra 로 설치합니다(플러그인 런처는 검증 명령에서만 격리 환경을 만들어 설치합니다).
+검증 모드는 기본으로 **잠겨** 있습니다. 구현물·dev 서버·Playwright·계약 파일이 있고, 구현을 기계로 판정받기로 했을 때 직접 풉니다. Pillow 가 필요하므로 `pip install "exact-design-spec[verify] @ git+https://github.com/joonseong11/exact-design-spec"` 처럼 `verify` extra 로 설치합니다(플러그인 런처는 검증 명령에서만 격리 환경을 만들어 설치합니다).
 
-이 디렉터리 트리에서 잠금을 풉니다(`.exact-spec/mode.json` 을 씁니다).
+이 디렉터리 트리에서 잠금을 풉니다(`.exact-design-spec/mode.json` 을 씁니다).
 
 ```bash
-exact-spec mode --set verify
+exact-design-spec mode --set verify
 ```
 
 한 프로세스에서만 풀려면 환경변수를 씁니다. 유효한 값이면 파일보다 우선합니다.
 
 ```bash
-EXACT_SPEC_MODE=verify exact-spec mode
+EXACT_DESIGN_SPEC_MODE=verify exact-design-spec mode
 ```
 
 파일을 지워 다시 잠급니다. 환경변수가 켜져 있으면 그 프로세스는 여전히 `verify` 입니다.
 
 ```bash
-exact-spec mode --clear
+exact-design-spec mode --clear
 ```
 
 모드 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 씁니다(git 이 저장소를 찾는 방식과 같습니다). 잘못된 값은 무시하고 다음 출처(환경변수 → 파일 → 기본 `extract`)로 넘어갑니다. 잠금 상태에서 `validate`·`propose-*`·`vendor-assets`·캡처 어댑터를 실행하면 리포트·스크린샷 같은 산출물을 만들기 전에 안내 문구와 함께 `exit 1`로 거부됩니다(플러그인 런처의 첫 실행 부트스트랩 캐시는 그 전에 만들어질 수 있습니다).
@@ -131,14 +131,14 @@ feature 단위로 비는 경우:
 번들은 게이트용 자료구조입니다 — manifest 와 화면별 JSON, node id 로 주소를 매긴 평평한 요소 목록. 사람이 읽고 구현할 형태가 아닙니다. `export-design` 은 같은 증거를 **하나의 읽을 수 있는 문서**로 펴서, 에이전트나 사람에게 "이대로 만들어 주세요" 하고 건넬 수 있게 합니다.
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md
-exact-spec export-design --bundle bundle --output spec.json --format json
+exact-design-spec export-design --bundle bundle --output spec.md
+exact-design-spec export-design --bundle bundle --output spec.json --format json
 ```
 
 상태바 같은 기기 요소를 빼려면:
 
 ```bash
-exact-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,Home Indicator"
+exact-design-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,Home Indicator"
 ```
 
 - 보이는 레이어 하나가 한 줄이고, Figma 의 부모/자식 구조 그대로 들여씁니다. 형식과 읽는 법은 [README](../README.ko.md#spec-읽는-법)에 있습니다.
@@ -156,7 +156,7 @@ exact-spec export-design --bundle bundle --output spec.md --exclude "Status Bar,
 
 ## 작동법
 
-Python 3.9+와 Pillow(`verify` extra)가 필요합니다. 저장소에서 직접 실행할 때는 `exact-spec` 대신 `PYTHONPATH=src python3 -m exact_spec` 을 씁니다. 종료 코드 규약: `0` 성공/통과, `2` 게이트·완전성 실패와 사용법 오류(잘못된 옵션, 빠진 인자), `1` 입력 오류.
+Python 3.9+와 Pillow(`verify` extra)가 필요합니다. 저장소에서 직접 실행할 때는 `exact-design-spec` 대신 `PYTHONPATH=src python3 -m exact_design_spec` 을 씁니다. 종료 코드 규약: `0` 성공/통과, `2` 게이트·완전성 실패와 사용법 오류(잘못된 옵션, 빠진 인자), `1` 입력 오류.
 
 **0. 토큰 준비** — `~/.figma-token`에 personal access token을 넣습니다. bare 토큰 또는 `FIGMA_TOKEN=`/`FIGMA_*_TOKEN=` 형식(`export` 접두 허용)을 인정합니다. 여러 서비스가 함께 쓰는 파일이면 Figma 줄만 쓰고 나머지는 무시하며, 다른 변수만 있고 Figma 줄이 없으면 오전송 방지를 위해 거부합니다. 오류 메시지는 파일 내용을 인용하지 않습니다. REST 파일/노드/이미지 엔드포인트는 플랜 무관, Variables API만 Enterprise 전용이라 토큰 정의는 MCP `get_variable_defs`로 보완합니다.
 
@@ -165,7 +165,7 @@ Python 3.9+와 Pillow(`verify` extra)가 필요합니다. 저장소에서 직접
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
-exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output evidence --include-images
+exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output evidence --include-images
 ```
 
 파일 키는 URL 의 `/design/` 다음 부분이고, `node-id=12-34`는 `12:34`(콜론)로 변환합니다. exit 0이 `expected == collected` 증명입니다. 다시 실행하면 직전 실행이 통과시킨 노드만 저장 바이트의 해시를 확인해 재사용하고, 파일이나 파일 버전이 다르면 전부 다시 받습니다(혼합 금지). 노드는 한 요청으로 모아 받습니다. Figma 의 요청 한도에 닿으면 기다리지 않고 멈춥니다([README 의 설명](../README.ko.md#figma-요청-제한)). 렌더 PNG 는 헤더(시그니처, IHDR, 크기)만 검사합니다.
@@ -173,13 +173,13 @@ exact-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output eviden
 **2. 컴파일** — canonical JSON을 IR로 매핑하고 모든 속성을 회계 처리합니다.
 
 ```bash
-exact-spec compile --rest-input evidence --output bundle --feature-id my-feature
+exact-design-spec compile --rest-input evidence --output bundle --feature-id my-feature
 ```
 
 토큰 정의나 계약 파일이 있으면 함께 넘깁니다. 네 옵션은 서로 독립이고, 있는 것만 쓰면 됩니다.
 
 ```bash
-exact-spec compile --rest-input evidence --output bundle --feature-id my-feature \
+exact-design-spec compile --rest-input evidence --output bundle --feature-id my-feature \
   --variable-defs variable-defs.json --flow-contract flow-contract.json \
   --component-map component-map.json --data-contract data-contract.json
 ```
@@ -189,7 +189,7 @@ exact-spec compile --rest-input evidence --output bundle --feature-id my-feature
 **2.5 계약 초안 받기(선택, 권장)** — 사람이 빈 종이에서 계약을 쓰지 않게 하는 단계입니다. 두 명령 모두 **제안만 하고 아무것도 적용하지 않습니다**(`requiresConfirmation: true`). 사람이 읽을 표로 받으려면 `--format md` 를 붙입니다.
 
 ```bash
-exact-spec propose-slots --bundle bundle --output slots.json
+exact-design-spec propose-slots --bundle bundle --output slots.json
 ```
 
 `propose-slots`는 **어느 텍스트가 데이터 자리인지** 후보를 뽑습니다. 원리는 단순합니다 — 같은 화면의 여러 벌(언어 4개 × 상태 3개 같은 것)을 겹쳐 놓고 **끝까지 안 바뀌는 글자**를 찾습니다. 라벨은 번역되지만 사람 이름과 이메일은 번역되지 않기 때문입니다.
@@ -199,7 +199,7 @@ exact-spec propose-slots --bundle bundle --output slots.json
 - **못 찾는 것**: 로케일마다 형식이 바뀌는 데이터(영문 `1`, 국문 `1개`)는 글자가 다르므로 걸리지 않습니다. 이건 사람이 직접 계약에 넣어야 합니다.
 
 ```bash
-exact-spec propose-reuse --bundle bundle --repo-index repo-index.json --output reuse.json
+exact-design-spec propose-reuse --bundle bundle --repo-index repo-index.json --output reuse.json
 ```
 
 `propose-reuse`는 **이미 레포에 있는 코드**를 후보로 제시합니다. 시안의 문구가 이미 메시지 카탈로그에 있으면 그 문구를 쓰는 파일이 곧 재사용 후보이기 때문입니다. 후보가 되려면 겹쳐야 하는 문구 수는 `--min-overlap` 으로 바꿉니다.
@@ -257,13 +257,13 @@ node adapters/playwright-capture.mjs --plan capture-plan.json --output actual.js
 **6. 검증** — 실패 시 exit 2이므로 CI merge gate로 바로 사용합니다.
 
 ```bash
-exact-spec validate --bundle bundle --actual actual.json --output report
+exact-design-spec validate --bundle bundle --actual actual.json --output report
 ```
 
 두 번째 캡처와 설정 파일이 있으면:
 
 ```bash
-exact-spec validate --bundle bundle --actual actual-a.json --actual-b actual-b.json \
+exact-design-spec validate --bundle bundle --actual actual-a.json --actual-b actual-b.json \
   --output report --config gate-config.json
 ```
 
@@ -279,8 +279,8 @@ exact-spec validate --bundle bundle --actual actual-a.json --actual-b actual-b.j
 **7. 카피 감사(선택)** — 로케일별 문구를 구현 없이 추출해 카탈로그와 대조합니다.
 
 ```bash
-exact-spec export-copy --bundle bundle --output copy.json
-exact-spec export-copy --bundle bundle --output copy.csv --format csv
+exact-design-spec export-copy --bundle bundle --output copy.json
+exact-design-spec export-copy --bundle bundle --output copy.csv --format csv
 ```
 
 `value` 는 Figma 원문 그대로이고(공백·줄바꿈 포함), 숨은 레이어의 문구는 `visible: false` 로 들어갑니다. 요청한 화면이 수집되지 않았으면 `exit 2` 로 거부합니다. 게이트는 이 값이 아니라 앞뒤 공백을 다듬고 보이는 텍스트만 남긴 별도 값을 비교합니다.

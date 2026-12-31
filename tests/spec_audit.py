@@ -12,7 +12,7 @@ stroke width, effect, gap, padding or size that is neither stated nor behind a
 
 Run it over recorded files with:
 
-    EXACT_SPEC_CORPUS=<folder of *.nodes.json> \\
+    EXACT_DESIGN_SPEC_CORPUS=<folder of *.nodes.json> \\
         PYTHONPATH=src python3 -m unittest tests.test_spec_audit
 """
 

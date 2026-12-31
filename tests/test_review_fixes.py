@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from exact_spec.compiler import (
+from exact_design_spec.compiler import (
     CanonicalMapper,
     CompileOptions,
     DesignCompiler,
@@ -21,9 +21,9 @@ from exact_spec.compiler import (
     paint_hex,
     rgba_hex,
 )
-from exact_spec.report import render_report
-from exact_spec.util import read_json, safe_slug, sha256_file, write_json
-from exact_spec.validators import DEFAULT_CONFIG, GateValidator, ValidateOptions
+from exact_design_spec.report import render_report
+from exact_design_spec.util import read_json, safe_slug, sha256_file, write_json
+from exact_design_spec.validators import DEFAULT_CONFIG, GateValidator, ValidateOptions
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 from test_gates_canonical import (
@@ -1149,12 +1149,12 @@ class RealCollectedNodeTest(unittest.TestCase):
     """Compile a genuine Figma REST capture when one is supplied.
 
     The rest of the suite runs on synthetic fixtures. Point
-    ``EXACT_SPEC_REAL_BUNDLE`` at a directory produced by ``collect`` to
+    ``EXACT_DESIGN_SPEC_REAL_BUNDLE`` at a directory produced by ``collect`` to
     additionally compile real Figma output and assert it accounts for every
     property. Skipped when the variable is unset.
     """
 
-    BUNDLE_ENV = "EXACT_SPEC_REAL_BUNDLE"
+    BUNDLE_ENV = "EXACT_DESIGN_SPEC_REAL_BUNDLE"
     BUNDLE = Path(os.environ.get(BUNDLE_ENV, ""))
 
     @unittest.skipUnless(

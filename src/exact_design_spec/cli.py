@@ -53,9 +53,9 @@ def _image_scale(value: str) -> float:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="exact-spec",
+        prog="exact-design-spec",
         description=(
-            "Exact Spec for Figma: collect Figma REST evidence pinned to one "
+            "Exact Design Spec for Figma: collect Figma REST evidence pinned to one "
             "file version, compile it with per-property accounting, and "
             "export an implementation spec (collect, compile, export-design, "
             "collect-graphics, export-copy). Verify-mode commands are experimental and locked."
@@ -305,7 +305,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "--clear",
         action="store_true",
-        help="Remove .exact-spec/mode.json so the default (extract) applies.",
+        help="Remove .exact-design-spec/mode.json so the default (extract) applies.",
     )
     return parser
 
@@ -329,7 +329,7 @@ def _run(argv: list[str] | None = None) -> int:
 
     if args.command == "mode":
         # Always report the *effective* mode: a file write can be shadowed by
-        # EXACT_SPEC_MODE in this process, and saying "extract" while the
+        # EXACT_DESIGN_SPEC_MODE in this process, and saying "extract" while the
         # process is still in verify would be the lie this command exists to
         # prevent.
         if args.set_mode:
@@ -338,7 +338,7 @@ def _run(argv: list[str] | None = None) -> int:
             if mode != args.set_mode:
                 print(
                     f"warning: wrote {args.set_mode!r} to {path} but "
-                    f"EXACT_SPEC_MODE={os.environ.get('EXACT_SPEC_MODE')!r} "
+                    f"EXACT_DESIGN_SPEC_MODE={os.environ.get('EXACT_DESIGN_SPEC_MODE')!r} "
                     "overrides it in this process",
                     file=sys.stderr,
                 )

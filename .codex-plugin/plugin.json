@@ -1,13 +1,13 @@
 {
-  "name": "exact-spec",
+  "name": "exact-design-spec",
   "version": "1.0.0",
   "description": "Collect a pinned Figma file version, compile it with per-property accounting, and export an implementation spec (spec.md) and copy.json that nothing was silently dropped from.",
   "author": {
     "name": "joonseong11",
     "url": "https://github.com/joonseong11"
   },
-  "homepage": "https://github.com/joonseong11/exact-spec#readme",
-  "repository": "https://github.com/joonseong11/exact-spec",
+  "homepage": "https://github.com/joonseong11/exact-design-spec#readme",
+  "repository": "https://github.com/joonseong11/exact-design-spec",
   "keywords": [
     "figma",
     "design-to-code",
@@ -17,7 +17,7 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Exact Spec for Figma",
+    "displayName": "Exact Design Spec",
     "shortDescription": "Turn a Figma frame into an exact implementation spec with nothing silently dropped",
     "longDescription": "Collect Figma REST evidence pinned to one file version, compile it into a Design IR with per-property accounting, and export spec.md and copy.json for an agent or person to implement from. Values that could not be compiled are listed, never dropped.",
     "developerName": "joonseong11",
@@ -26,9 +26,9 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/joonseong11/exact-spec",
+    "websiteURL": "https://github.com/joonseong11/exact-design-spec",
     "defaultPrompt": [
-      "/exact-spec Extract an implementation spec from this Figma frame: <Figma URL>",
+      "/exact-design-spec Extract an implementation spec from this Figma frame: <Figma URL>",
       "Export the exact copy of this Figma frame so I can compare it with our i18n catalogs."
     ]
   }

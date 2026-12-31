@@ -18,15 +18,15 @@ import unittest
 from pathlib import Path
 from typing import NamedTuple
 
-from exact_spec.cli import build_parser
-from exact_spec.compiler import CompileOptions, DesignCompiler
-from exact_spec.design_export import export_design
+from exact_design_spec.cli import build_parser
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
 
 from figma_fixture import showcase_screen, write_rest_input
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills" / "exact-spec" / "SKILL.md"
+SKILL = ROOT / "skills" / "exact-design-spec" / "SKILL.md"
 DOCS = [
     ROOT / "README.md",
     ROOT / "README.ko.md",
@@ -42,8 +42,8 @@ KNOWN_VARIABLES = {
     "HOME", "PWD", "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR", "CODEX_HOME", "FIGMA_TOKEN",
 }
 
-UVX = ["uvx", "--from", "git+https://github.com/joonseong11/exact-spec", "exact-spec"]
-LAUNCHERS = [["exact-spec"], ["python3", "-m", "exact_spec"], ["python3", "$HARNESS"], UVX]
+UVX = ["uvx", "--from", "git+https://github.com/joonseong11/exact-design-spec", "exact-design-spec"]
+LAUNCHERS = [["exact-design-spec"], ["python3", "-m", "exact_design_spec"], ["python3", "$HARNESS"], UVX]
 
 _FENCE = re.compile(r"^(?P<pad> *)```(?P<lang>[\w-]*)\n(?P<body>.*?)^(?P=pad)```$", re.M | re.S)
 _VARIABLE = r"\$(?:\w+|\{\w+\})"
@@ -87,10 +87,10 @@ def problems(line: str) -> list[str]:
 class ShellExampleTest(unittest.TestCase):
     def test_the_checks_catch_what_they_are_for(self) -> None:
         for line, expected in (
-            ("exact-spec collect --file-key <file key>", "placeholder"),
-            ("exact-spec export-copy --output c.json [--format csv]", "optional-flag notation"),
-            ("exact-spec validate …", "ellipsis"),
-            ("exact-spec mode --clear  # lock it", "comment"),
+            ("exact-design-spec collect --file-key <file key>", "placeholder"),
+            ("exact-design-spec export-copy --output c.json [--format csv]", "optional-flag notation"),
+            ("exact-design-spec validate …", "ellipsis"),
+            ("exact-design-spec mode --clear  # lock it", "comment"),
             ("$H collect --output out", "variable used as a command"),
             ('"$H" collect --output out', "variable used as a command"),
             ("cd out && ${H} compile", "variable used as a command"),
@@ -168,19 +168,19 @@ class ShellExampleTest(unittest.TestCase):
         for block in SHELL_BLOCKS:
             if not (" collect " in block.body and " export-design " in block.body):
                 continue
-            commands = [line for line in block.body.splitlines() if "exact-spec " in line]
+            commands = [line for line in block.body.splitlines() if "exact-design-spec " in line]
             with self.subTest(block.name):
                 self.assertTrue(all(line.endswith(" &&") for line in commands[:-1]))
                 chains += 1
         self.assertGreaterEqual(chains, 4)
 
     def test_commands_run_through_uvx_keep_the_prefix(self) -> None:
-        # Nothing is installed there, so a bare `exact-spec` does not exist.
+        # Nothing is installed there, so a bare `exact-design-spec` does not exist.
         blocks_with_uvx = [item for item in SHELL_BLOCKS if "uvx " in item.body]
         self.assertTrue(blocks_with_uvx)
         for block in blocks_with_uvx:
             for line in block.body.splitlines():
-                if "exact-spec " in line:
+                if "exact-design-spec " in line:
                     with self.subTest(block.name, line=line):
                         self.assertEqual(shlex.split(line)[: len(UVX)], UVX)
 
@@ -220,7 +220,7 @@ class SkillLauncherLookupTest(unittest.TestCase):
         )
 
     def _install(self, root: str) -> Path:
-        launcher = self.home / root / "skills/exact-spec/scripts/run_harness.py"
+        launcher = self.home / root / "skills/exact-design-spec/scripts/run_harness.py"
         launcher.parent.mkdir(parents=True)
         launcher.write_text("print('launcher ran')\n", encoding="utf-8")
         return launcher
@@ -241,31 +241,31 @@ class SkillLauncherLookupTest(unittest.TestCase):
         return results
 
     def test_codex_install_without_the_claude_variable(self) -> None:
-        self._install(".codex/plugins/cache/exact-spec/exact-spec/1.9.0")
-        newest = self._install(".codex/plugins/cache/exact-spec/exact-spec/1.10.0")
+        self._install(".codex/plugins/cache/exact-design-spec/exact-design-spec/1.9.0")
+        newest = self._install(".codex/plugins/cache/exact-design-spec/exact-design-spec/1.10.0")
         for lines in self._run():
             self.assertEqual(lines, [str(newest), "launcher ran"])
 
     def test_codex_home_is_honoured(self) -> None:
-        launcher = self._install("elsewhere/plugins/exact-spec")
+        launcher = self._install("elsewhere/plugins/exact-design-spec")
         for lines in self._run(CODEX_HOME=str(self.home / "elsewhere")):
             self.assertEqual(lines[0], str(launcher))
 
     def test_claude_install_without_the_variable(self) -> None:
-        launcher = self._install(".claude/plugins/cache/exact-spec/exact-spec/1.0.0")
+        launcher = self._install(".claude/plugins/cache/exact-design-spec/exact-design-spec/1.0.0")
         for lines in self._run():
             self.assertEqual(lines[0], str(launcher))
 
     def test_the_claude_variable_wins_when_it_is_set(self) -> None:
-        self._install(".codex/plugins/exact-spec")
+        self._install(".codex/plugins/exact-design-spec")
         launcher = self._install("from-variable")
         for lines in self._run(CLAUDE_PLUGIN_ROOT=str(self.home / "from-variable")):
             self.assertEqual(lines[0], str(launcher))
 
     def test_the_directory_claude_code_fills_in_wins(self) -> None:
         self._install("from-variable")
-        self._install(".claude/plugins/cache/exact-spec/exact-spec/9.0.0")
-        launcher = self._install(".claude/plugins/cache/exact-spec/exact-spec/1.0.0")
+        self._install(".claude/plugins/cache/exact-design-spec/exact-design-spec/9.0.0")
+        launcher = self._install(".claude/plugins/cache/exact-design-spec/exact-design-spec/1.0.0")
         # Claude Code replaces the name in the text of the skill.
         self.assertIn("${CLAUDE_SKILL_DIR}", self.snippet)
         self.snippet = self.snippet.replace(
@@ -275,17 +275,17 @@ class SkillLauncherLookupTest(unittest.TestCase):
             self.assertEqual(lines, [str(launcher), "launcher ran"])
 
     def test_the_installed_copy_comes_before_the_marketplace_one(self) -> None:
-        self._install(".codex/plugins/marketplaces/exact-spec")
-        marketplace = self._install(".claude/plugins/marketplaces/exact-spec")
+        self._install(".codex/plugins/marketplaces/exact-design-spec")
+        marketplace = self._install(".claude/plugins/marketplaces/exact-design-spec")
         for lines in self._run(CODEX_HOME=str(self.home / "none")):
             self.assertEqual(lines[0], str(marketplace))
-        installed = self._install(".claude/plugins/cache/exact-spec/exact-spec/1.0.0")
+        installed = self._install(".claude/plugins/cache/exact-design-spec/exact-design-spec/1.0.0")
         for lines in self._run():
             self.assertEqual(lines[0], str(installed))
 
     def test_a_copy_in_the_target_repository_is_not_run(self) -> None:
         self._install("work")
-        launcher = self._install(".codex/plugins/marketplaces/exact-spec")
+        launcher = self._install(".codex/plugins/marketplaces/exact-design-spec")
         for lines in self._run():
             self.assertEqual(lines[0], str(launcher))
 
@@ -293,7 +293,7 @@ class SkillLauncherLookupTest(unittest.TestCase):
         self.snippet = self.snippet.replace("${CLAUDE_SKILL_DIR}", str(SKILL.parent))
         for lines in self._run():
             self.assertEqual(lines[0], str(SKILL.parent / "scripts/run_harness.py"))
-            self.assertIn("usage: exact-spec", "\n".join(lines))
+            self.assertIn("usage: exact-design-spec", "\n".join(lines))
 
 
 if __name__ == "__main__":

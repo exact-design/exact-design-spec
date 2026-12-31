@@ -20,17 +20,17 @@ if (!args.plan || !args.output) {
 }
 
 // Capturing is a verification step, and verification is locked until someone
-// unlocks it on purpose. Same rule as exact_spec/mode.py: a
-// valid EXACT_SPEC_MODE wins, then the nearest .exact-spec/mode.json
+// unlocks it on purpose. Same rule as exact_design_spec/mode.py: a
+// valid EXACT_DESIGN_SPEC_MODE wins, then the nearest .exact-design-spec/mode.json
 // at or above the working directory, then "extract". Refuse before creating
 // any output so a curious run leaves nothing behind.
 const MODE_VALUES = new Set(["extract", "verify"]);
 const resolveMode = async () => {
-  const fromEnv = process.env.EXACT_SPEC_MODE;
+  const fromEnv = process.env.EXACT_DESIGN_SPEC_MODE;
   if (MODE_VALUES.has(fromEnv)) return fromEnv;
   let directory = path.resolve(process.cwd());
   for (;;) {
-    const candidate = path.join(directory, ".exact-spec", "mode.json");
+    const candidate = path.join(directory, ".exact-design-spec", "mode.json");
     try {
       const payload = JSON.parse(await fs.readFile(candidate, "utf8"));
       const value = payload && typeof payload === "object" ? payload.mode : undefined;
@@ -47,8 +47,8 @@ if ((await resolveMode()) !== "verify") {
   console.error(
     "playwright-capture.mjs is a verification step and verification mode is locked " +
       "(the harness ships in extract mode). Unlock it on purpose with\n" +
-      "  exact-spec mode --set verify        # this directory tree\n" +
-      "or  EXACT_SPEC_MODE=verify              # this process only",
+      "  exact-design-spec mode --set verify        # this directory tree\n" +
+      "or  EXACT_DESIGN_SPEC_MODE=verify              # this process only",
   );
   process.exit(1);
 }

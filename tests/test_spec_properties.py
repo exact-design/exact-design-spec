@@ -18,14 +18,14 @@ import unittest
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from exact_spec.compiler import (
+from exact_design_spec.compiler import (
     COMPILED_KEYS,
     NESTED_KEYS,
     CompileOptions,
     DesignCompiler,
 )
-from exact_spec.design_export import export_design
-from exact_spec.spec_properties import (
+from exact_design_spec.design_export import export_design
+from exact_design_spec.spec_properties import (
     NON_VISUAL_KEYS,
     NON_VISUAL_STYLE_KEYS,
     VISUAL_EFFECT_KEYS,
@@ -33,7 +33,7 @@ from exact_spec.spec_properties import (
     VISUAL_PAINT_KEYS,
     VISUAL_STYLE_KEYS,
 )
-from exact_spec.util import read_json
+from exact_design_spec.util import read_json
 
 from figma_fixture import box, frame_node, solid, text_node, write_rest_input
 
