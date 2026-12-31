@@ -7,6 +7,12 @@
 </p>
 
 <p align="center">
+  Claude Haiku 5.5 passed <strong>100%</strong> of the icon and box checks with it, and <strong>65&#8288;–&#8288;71%</strong> with Figma MCP.<br>
+  Opus 5.5 did better than with Figma MCP, but worse than with REST JSON.<br>
+  Median of 5 runs on each of 3 screens. <a href="#evaluation">Evaluation</a>
+</p>
+
+<p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-1.0.0-blue">
   <img alt="license" src="https://img.shields.io/badge/License-MIT-yellow.svg">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
@@ -19,49 +25,60 @@ Exact Design Spec is a design extractor for Figma. It works as a plugin for Clau
 **1. Install the plugin.** In Claude Code:
 
 ```bash
-claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin marketplace add exact-design/exact-design-spec
 claude plugin install exact-design-spec@exact-design-spec
 ```
 
 In Codex:
 
 ```bash
-codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin marketplace add exact-design/exact-design-spec
 codex plugin add exact-design-spec@exact-design-spec
 ```
 
 **2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
 
-**3. Ask the agent.** Paste the link to your own frame:
+**3. Ask the agent.** Paste the link to your own frame. In Claude Code:
 
 ```text
 /exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+```
+
+In Codex:
+
+```text
+$exact-design-spec:exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
 The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
 
 ## Evaluation
 
-**With Claude Haiku 5.5, Exact Design Spec gave more accurate screens than Figma MCP, at about half the cost of raw REST JSON.**
+Each result is for one model. The accuracy numbers are icon and box checks passed, as the median of five runs on each of three screens.
 
-- **More accurate than Figma MCP.** 100% of the icon and box checks passed on all three screens. With MCP it was 65–71%.
-- **No accuracy difference found against REST JSON.** REST JSON got 98–100%.
-- **About half the cost of REST JSON**, with 78–86% fewer input tokens. Against MCP the cost was 27–37% lower.
+- **Haiku 5.5: more accurate than Figma MCP.** 100% on all three screens, against 65–71% with MCP. Text and pixel difference were better too.
+- **Haiku 5.5: about half the cost of REST JSON**, with 78–86% fewer input tokens. Accuracy was ahead on one screen for icons and boxes, with no clear difference otherwise. Against MCP the cost was 27–37% lower.
+- **Opus 5.5: more accurate than Figma MCP.** 72–99%, against 37–45% with MCP. Text and pixel difference were better too.
+- **Opus 5.5: less accurate than REST JSON.** 72–99%, against 98–100% with REST JSON. Text was less accurate too, and pixel difference was behind on one screen.
+- **GPT-6.3 Astra: no clear difference**, except that it was ahead of MCP on one screen for icons and boxes.
 
 <p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.en.dark.svg"><img alt="Cost of making one screen. Claude Haiku 5.5 · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · median of 5 runs · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.en.dark.svg"><img alt="Estimated API cost of one screen. Claude Haiku 5.5 · median of 5 runs · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
 </p>
 
-Each bar is the median of five runs. "100%" means that every check of the place, fill, border, corners and shadow of the icons and boxes passed. It does not mean the page is identical to the design.
-
-**It depends on the model.** Opus 5.5 was also more accurate with the spec than with MCP, but less accurate than with REST JSON. With GPT-6.3 Astra we found no clear difference.
+"100%" means that every check of the place, fill, border, corners and shadow of the icons and boxes passed. It does not mean the page is identical to the design, or that every run was perfect: 11 of the 15 Haiku runs with the spec passed every check, and the lowest got 89.7%. The cost is what Claude Code estimates at API prices.
 
 ### What it looks like
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.en.dark.png"><img alt="One card of the About screen in the Figma design, made with Figma MCP, and made with Exact Design Spec. With Figma MCP the card sits 2 px too high." src="./docs/evaluation/img/comparison.en.light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.en.dark.png"><img alt="One card of the About screen in the Figma design, made with Figma MCP, and made with Exact Design Spec at commit 45f1c51. With Figma MCP the card sits 3 px too high. With Exact Design Spec it is in place, but the picture in it is too faint." src="./docs/evaluation/img/comparison.en.light.png" width="800"></picture>
 
-The same card on the About screen, made by Haiku 5.5. Below, its corner is enlarged, and the dashed line is where the design has the top edge. With MCP the card sits 2 px too high, which is hard to see at normal size. The MCP page is the one with the median score. The Exact Design Spec page comes from the [check of the fixed version](./docs/evaluation.md#versions).
+The same card on the About screen, made by Haiku 5.5. Below, its corner is enlarged, and the dashed line is where the design has the top edge.
+
+- **Figma MCP:** the card sits 3 px too high, which is hard to see at normal size. The six cards on this screen are 1 to 3 px too high, and this is one of the two that are 3 px off.
+- **Exact Design Spec:** the card is in place, but the picture in it is too faint. The scores do not show this defect of the evaluated version `45f1c51`. It was [fixed afterwards](./docs/evaluation.md#versions): 0 of 60 pictures were too faint in the check.
+
+Both pages are scored runs, picked by rule: the run with the median icon and box score, and the first one if several have it.
 
 ### By model
 
@@ -91,8 +108,8 @@ What that means under the rule we fixed before the runs, for all three measures:
 | Part | What we did |
 |---|---|
 | Task | Add one screen to a new React project. One answer, without seeing the result |
-| Screens | Three from Figma's Simple Design System that the plugin had not met before: Shop and Pricing (1200 px wide), About (375 px) |
-| Design data | One saved `get_design_context` response from Figma MCP, or the REST API's JSON, or `spec.md`. The prompt, picture and fonts were the same |
+| Screens | Three frames of Figma's Simple Design System that were not used to develop the plugin: Shop and Pricing (1200 px wide), About (375 px) |
+| Design data | One saved `get_design_context` response from Figma MCP, or JSON in the REST API's format exported from Figma's editor, or `spec.md`. Each came with its image files. The prompt, picture and fonts were the same |
 | Runs | 5 for each model, screen and input: 135 in all. None failed |
 | Scoring | By a program that compares the page with Figma's own render. No model judges anything |
 | "More accurate" | Ahead by at least 2 points (0.5 for pixels) on two of three screens, and behind on none |
@@ -154,7 +171,7 @@ Positions are measured from the screen's corner, sizes are CSS px, and text is q
 Install once from git (there is no PyPI or npm package):
 
 ```bash
-pipx install git+https://github.com/joonseong11/exact-design-spec
+pipx install git+https://github.com/exact-design/exact-design-spec
 ```
 
 `uv tool install` takes the same address. Then three commands. Both values come from the frame's URL: the file key is the part after `/design/`, and `node-id=12-34` becomes `12:34`. Separate several frames with commas.
@@ -173,16 +190,16 @@ Keep the `&&`. Without it, a failed `collect` is followed by a spec made from wh
 
 If only rendered images failed, `collect` still exits `2` and prints `"complete": true` with `"imagesComplete": false`. The spec does not use those images, so run the other two commands anyway. Run `collect` again later if you want the pictures.
 
-To run all this without installing anything, put `uvx --from git+https://github.com/joonseong11/exact-design-spec` in front of every `exact-design-spec`, in the examples below as well:
+To run all this without installing anything, put `uvx --from git+https://github.com/exact-design/exact-design-spec` in front of every `exact-design-spec`, in the examples below as well:
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 Leave out layers nobody should build, with everything inside them:
@@ -261,8 +278,8 @@ When the limit is reached, `collect` stops and says when Figma allows the next r
 | `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
 | `collect-graphics` | every file is there | a graphic failed, or Figma's request limit was reached; what arrived is kept | bad input, no usable token, or a bundle that was not compiled from REST evidence |
 | `compile` | compiled; missing screens are on stderr, and `accountingViolations` in the output counts properties this version does not know | | bad input, or evidence from another file version than its manifest says |
-| `export-design` | spec written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
-| `export-copy` | written | refused: a requested screen was never collected, or the bundle has no screens | bad input |
+| `export-design` | spec written | refused: a requested screen was never collected, the bundle has no screens, or the collection is not marked complete (not checked with `--screens`) | bad input |
+| `export-copy` | written | refused: for the same reasons | bad input |
 
 A usage error, such as a misspelled option or a missing argument, exits `2` for every command and prints a line starting with `usage:`.
 
@@ -273,7 +290,7 @@ exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" -
 exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
-A property this version does not know, or cannot express, does not stop the export. It is marked in the spec and counted on stderr.
+A property this version does not know, or cannot express, does not stop the export. It is marked in the spec. Unknown properties are counted on stderr; the number of layers with a value it cannot express is `layersNotFullyExpressed` in the JSON on stdout.
 
 ## Reading a spec
 
@@ -323,6 +340,7 @@ The tool also has a locked, experimental verify mode: Playwright capture of an i
 |---|---|
 | [Skill](./skills/exact-design-spec/SKILL.md) | The steps an agent follows |
 | [Evaluation](./docs/evaluation.md) | How accuracy and cost were measured, full results, per-run data |
+| [Supplementary measures](./docs/evaluation/details.md) | Shifts, tolerances, CSS values and what the spec leaves out |
 | [Architecture](./docs/architecture.md) | How collection, compilation and export are split |
 | [Verify mode](./docs/verification.md) | The experimental gates and their setup |
 | [Gate design rationale](./docs/gate-design-rationale.md) | Why the gates judge the way they do |

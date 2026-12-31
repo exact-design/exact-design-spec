@@ -16,10 +16,10 @@ THEMES = {
     'dark': {'text': '#f0f6fc', 'muted': '#9198a1', 'line': '#656c76', 'other': '#7d8590', 'mark': '#4493f8'},
 }
 WORDS = {
-    'en': {'screens': ('Shop', 'About', 'Pricing'), 'accuracy': 'Icon and box checks passed', 'cost': 'Cost of making one screen',
-           'more': 'higher is better', 'less': 'lower is better'},
-    'ko': {'screens': ('쇼핑 화면', '소개 화면', '가격 화면'), 'accuracy': '통과한 아이콘·박스 검사', 'cost': '화면 하나를 만드는 비용',
-           'more': '높을수록 좋음', 'less': '낮을수록 좋음'},
+    'en': {'screens': ('Shop', 'About', 'Pricing'), 'accuracy': 'Icon and box checks passed', 'cost': 'Estimated API cost of one screen',
+           'more': 'median of 5 runs · higher is better', 'less': 'median of 5 runs · lower is better'},
+    'ko': {'screens': ('쇼핑 화면', '소개 화면', '가격 화면'), 'accuracy': '아이콘·박스 검사 통과율', 'cost': '화면 하나의 추정 API 비용',
+           'more': '5회 중앙값 · 높을수록 좋음', 'less': '5회 중앙값 · 낮을수록 좋음'},
 }
 INPUTS = (('Figma MCP', 'Figma MCP'), ('REST JSON', 'REST JSON'), ('spec.md', 'Exact Design Spec'))
 WIDTH, LEFT, RIGHT, BAR, STEP = 420, 146, 354, 16, 25

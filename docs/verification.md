@@ -4,7 +4,7 @@
 
 이 문서는 **검증 모드**의 전부입니다: 게이트 12개, 실행 절차, 설정, 승인 편차, 그리고 왜 이렇게 설계했는지. 추출만 쓴다면 읽을 필요가 없습니다 — [README](../README.ko.md)의 추출 절차로 충분합니다.
 
-검증 모드는 기본으로 **잠겨** 있습니다. 구현물·dev 서버·Playwright·계약 파일이 있고, 구현을 기계로 판정받기로 했을 때 직접 풉니다. Pillow 가 필요하므로 `pip install "exact-design-spec[verify] @ git+https://github.com/joonseong11/exact-design-spec"` 처럼 `verify` extra 로 설치합니다(플러그인 런처는 검증 명령에서만 격리 환경을 만들어 설치합니다).
+검증 모드는 기본으로 **잠겨** 있습니다. 구현물·dev 서버·Playwright·계약 파일이 있고, 구현을 기계로 판정받기로 했을 때 직접 풉니다. Pillow 가 필요하므로 `pip install "exact-design-spec[verify] @ git+https://github.com/exact-design/exact-design-spec"` 처럼 `verify` extra 로 설치합니다(플러그인 런처는 검증 명령에서만 격리 환경을 만들어 설치합니다).
 
 이 디렉터리 트리에서 잠금을 풉니다(`.exact-design-spec/mode.json` 을 씁니다).
 

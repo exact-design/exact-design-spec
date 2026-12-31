@@ -4,22 +4,22 @@
 
 An agent adds one screen to a React project. Does the result get closer to the design when the agent receives `spec.md` instead of Figma MCP's response or raw REST JSON?
 
-**On three screens the plugin had not met before:**
+**On three screens that were not used to develop the plugin:**
 
-- **Claude Haiku 5.5:** more accurate than with Figma MCP on all three measures. Against REST JSON we found no clear difference, at about half the cost.
-- **Claude Opus 5.5:** more accurate than with Figma MCP on all three measures. Less accurate than with REST JSON on icons and boxes, and on text.
-- **GPT-6.3 Astra:** no clear difference. It was close to the maximum with every input.
+- **Claude Haiku 5.5:** more accurate than with Figma MCP on all three measures. Against REST JSON it was ahead on one screen for icons and boxes, with no clear difference otherwise, at about half the cost.
+- **Claude Opus 5.5:** more accurate than with Figma MCP on all three measures. Less accurate than with REST JSON on icons and boxes and on text, and behind on one screen in pixel difference.
+- **GPT-6.3 Astra:** ahead of Figma MCP on one screen for icons and boxes, no clear difference otherwise. It was close to the maximum with every input.
 
 In the result tables and charts, "Exact Design Spec" is the run that received `spec.md`. The tool was called Exact Spec when the runs were made.
 
 <p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-opus.en.dark.svg"><img alt="Icon and box checks passed. Claude Opus 5.5 · higher is better. Shop, Figma MCP: 37.2%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 71.7%; About, Figma MCP: 44.6%; About, REST JSON: 98.5%; About, Exact Design Spec: 84.6%; Pricing, Figma MCP: 43.3%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 99.0%." src="./evaluation/img/accuracy-opus.en.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-astra.en.dark.svg"><img alt="Icon and box checks passed. GPT-6.3 Astra · higher is better. Shop, Figma MCP: 98.6%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 100%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 97.9%; Pricing, REST JSON: 100%; Pricing, Exact Design Spec: 100%." src="./evaluation/img/accuracy-astra.en.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/cost-haiku.en.dark.svg"><img alt="Cost of making one screen. Claude Haiku 5.5 · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · median of 5 runs · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-opus.en.dark.svg"><img alt="Icon and box checks passed. Claude Opus 5.5 · median of 5 runs · higher is better. Shop, Figma MCP: 37.2%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 71.7%; About, Figma MCP: 44.6%; About, REST JSON: 98.5%; About, Exact Design Spec: 84.6%; Pricing, Figma MCP: 43.3%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 99.0%." src="./evaluation/img/accuracy-opus.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-astra.en.dark.svg"><img alt="Icon and box checks passed. GPT-6.3 Astra · median of 5 runs · higher is better. Shop, Figma MCP: 98.6%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 100%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 97.9%; Pricing, REST JSON: 100%; Pricing, Exact Design Spec: 100%." src="./evaluation/img/accuracy-astra.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/cost-haiku.en.dark.svg"><img alt="Estimated API cost of one screen. Claude Haiku 5.5 · median of 5 runs · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
 </p>
 
-Contents: [Method](#method) · [Results](#results) · [Tokens and cost](#tokens-and-cost) · [Versions](#versions) · [Limits](#limits) · [Repeating it](#repeating-it) · [Sources](#sources)
+Contents: [Method](#method) · [Results](#results) · [Tokens and cost](#tokens-and-cost) · [Versions](#versions) · [Limits](#limits) · [Supplementary measures](./evaluation/details.md) · [Repeating it](#repeating-it) · [Sources](#sources)
 
 ## Method
 
@@ -39,26 +39,26 @@ So this measures one-shot generation in a new project. It does not measure work 
 
 All three are pages of Figma's Simple Design System. Pricing was given. Shop and About were picked by a rule: the page with the most visible layers, one per width, without photos of people.
 
-The plugin was developed on 17 other frames of the same design system. These are unseen screens, not an unseen design system.
+The plugin was developed on 17 other frames of the same design system. So the frames are new, but the design system is not. Two of them were not wholly new to us either: see [Limits](#limits).
 
 ### What was compared
 
 | Input | Design data | Icon and image files |
 |---|---|---|
 | Figma MCP | One `get_design_context` response per screen, asked for React and TypeScript. The asset addresses were changed to local files | Under the names MCP gives them |
-| REST JSON | The answer of `GET /v1/files/:key/nodes`, without geometry | The same files as Exact Design Spec |
+| REST JSON | JSON in the format of `GET /v1/files/:key/nodes`, without geometry, exported from Figma's editor | The same files as Exact Design Spec |
 | Exact Design Spec | `spec.md` | As `collect-graphics` names them, by node id |
 
 Every run also got the same prompt, a 2x picture of the screen, the fonts and the project.
 
-- The REST JSON was exported from Figma's editor in the REST format, because the monthly API limit was used up. On an earlier screen where we had both, all visible values were the same.
+- The JSON came from Figma's editor and not from the API, because the monthly API limit was used up. The `spec.md` was made from the same export. On an earlier screen where we had both, all visible values were the same.
 - Giving REST JSON the icon files is generous. The API answer alone has none.
 
 ### Models and runs
 
 Claude Opus 5.5 and Claude Haiku 5.5 ran in Claude Code 2.1.358, GPT-6.3 Astra in Codex CLI 0.180.0. The effort was `medium` for all.
 
-Each combination of model, screen and input ran 5 times, in an order shuffled with a fixed seed. That is 135 runs on the three new screens, and 135 more on three earlier screens that do not count for the verdicts. None of the 270 failed.
+Each combination of model, screen and input ran 5 times, in an order shuffled with a fixed seed. That is 135 runs on these three screens, and 135 more on three earlier screens that do not count for the verdicts. None of the 270 failed.
 
 Every run was a new session in a new folder. A sandbox kept it from reading other runs or the user's files. User settings, plugins, hooks and MCP servers were off. A run was started again only if the CLI itself failed, never because of its answer.
 
@@ -82,7 +82,7 @@ Figma and Chrome do not draw alike, so 0% pixel difference is out of reach. A pa
 
 The rules, screens, answer keys, inputs, scorer and plugin version were hashed on 2026-12-27, before the first counted run. The SHA-256 of that list is `fc78e49b957d69b6e2fb2dc3071e6a450e0e83bdf5c97c0706f079e73dc8d114`. We had also decided to publish every counted run, whatever the result.
 
-The starting point for the design was Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). Our notes do not say which rule goes back to which part of it, so we do not claim that it prescribes the rules here.
+The starting point for the design was Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). Our notes do not say which rule goes back to which part of it, so we do not claim that any rule here is taken from it.
 
 ### How a verdict is made
 
@@ -160,7 +160,7 @@ Pixels that differ (%). Lower is better. Median, with the lowest and highest in 
 
 ### With a looser tolerance
 
-One small shift moves everything below it, and each element then counts as wrong. The next table allows 8 px instead of 1 px for icons and boxes. The lead over Figma MCP gets smaller but stays, except for GPT-6.3 Astra. This table does not count for the verdicts.
+One small shift moves everything below it, and each element then counts as wrong. The next table allows 8 px instead of 1 px for icons and boxes. The lead over Figma MCP gets smaller but stays, except for GPT-6.3 Astra. We added this check after the trial runs and before the counted runs, and it does not count for the verdicts.
 
 | Model | Screen | Figma MCP | REST JSON | Exact Design Spec |
 |---|---|---:|---:|---:|
@@ -173,6 +173,25 @@ One small shift moves everything below it, and each element then counts as wrong
 | GPT-6.3 Astra | Shop | 100 | 100 | 100 |
 | GPT-6.3 Astra | About | 100 | 100 | 100 |
 | GPT-6.3 Astra | Pricing | 100 | 100 | 100 |
+
+How far the elements moved, as the largest shift in px and the number of elements in the wrong place (median of five runs each):
+
+| Model | Screen | Figma MCP | REST JSON | Exact Design Spec |
+|---|---|---:|---:|---:|
+| Haiku 5.5 | Shop | 3.50 px / 46 | 1.38 px / 0 | 1.42 px / 0 |
+| Haiku 5.5 | About | 4.86 px / 25 | 1.23 px / 0 | 1.23 px / 0 |
+| Haiku 5.5 | Pricing | 4.00 px / 45 | 2.03 px / 3 | 1.53 px / 1 |
+| Opus 5.5 | Shop | 12.54 px / 110 | 1.42 px / 0 | 6.00 px / 54 |
+| Opus 5.5 | About | 4.32 px / 60 | 1.50 px / 1 | 9.25 px / 25 |
+| Opus 5.5 | Pricing | 24.30 px / 87 | 3.21 px / 8 | 2.54 px / 6 |
+| GPT-6.3 Astra | Shop | 1.62 px / 0 | 1.42 px / 0 | 1.42 px / 0 |
+| GPT-6.3 Astra | About | 1.20 px / 0 | 1.20 px / 0 | 1.20 px / 0 |
+| GPT-6.3 Astra | Pricing | 2.54 px / 5 | 1.53 px / 0 | 1.53 px / 0 |
+
+- **Opus 5.5 on About had a larger shift with the spec than with Figma MCP:** 9.25 px against 4.32 px. Fewer elements were out of place, 25 against 60. With 8 px allowed, text got 98.7% with the spec and 100% with Figma MCP.
+- Against REST JSON, Opus 5.5 with the spec had more elements out of place on Shop (54 against 0) and About (25 against 1).
+
+[The other supplementary measures](./evaluation/details.md): text and icons at 2, 4 and 8 px, the parts of each score, CSS values read from the page, output tokens and time.
 
 ### Earlier screens
 
@@ -236,7 +255,7 @@ Median of five runs. Input tokens also contain the prompt, the picture and the p
 
 ### Cost
 
-Median cost of one run in US dollars, as Claude Code reports it at API prices. Codex CLI does not report a cost, so GPT-6.3 Astra is missing.
+Estimated API cost of one run in US dollars, median of five. Claude Code calculates it at API prices; it is not a bill. Codex CLI does not report a cost, so GPT-6.3 Astra is missing.
 
 | Model | Screen | Figma MCP | REST JSON | Exact Design Spec | Against MCP | Against REST |
 |---|---|---:|---:|---:|---:|---:|
@@ -256,15 +275,15 @@ Median cost of one run in US dollars, as Claude Code reports it at API prices. C
 | Faded pictures | An exported picture already contains the layer's opacity, but the spec also gave that opacity. Some pages applied it twice | The spec now says that the picture already has it |
 | Line height | Figma draws a line of 22.4 px as 22 px. With 22.4 in CSS, everything below moves down a little with each line | The spec now says `22 (Figma 22.4)` where the text box proves it |
 
-**The scores do not show the faded pictures**, so we counted them separately. We looked at four places with a gray placeholder picture, one on Shop and three on About, in all 15 pages per place and input. The picture was faded in 28 of 60 cases with Exact Design Spec, 13 of 60 with REST JSON and none with Figma MCP.
+**The scores do not show the faded pictures**, so we counted them separately. We looked at four places with a gray placeholder picture, one on Shop and three on About, in the pages of all three models: 15 pages per place, 60 cases per input. The picture was faded in 28 of 60 cases with Exact Design Spec, 13 of 60 with REST JSON and none with Figma MCP.
 
-**The line height is the likely reason why Opus 5.5 did worse than with REST JSON.** We rounded only the line heights in the pages Opus had already made and scored them again. Icons and boxes went from 71.7% to 98.6% on Shop, from 84.6% to 95.4% on About, and stayed at 99.0% on Pricing. Whether Opus does as well with the new `spec.md` has not been measured.
+**The line height is the likely reason why Opus 5.5 did worse than with REST JSON.** We rounded only the line heights in the pages Opus had already made and scored them again. Icons and boxes went from 71.7% to 98.6% on Shop, from 84.6% to 95.4% on About, and stayed at 99.0% on Pricing. This is a separate measurement made after the evaluation, with [its own data](./evaluation/data/line-height.csv). Whether Opus does as well with the new `spec.md` has not been measured.
 
 ### Check of the fix
 
-On 2026-12-30 Haiku 5.5 ran 15 more times with `6e88572`: the same three screens, 5 runs each, everything else unchanged. **This only checks the fix. It is not a new score**, because the screens were no longer new.
+On 2026-12-30 Haiku 5.5 ran 15 more times with `6e88572`: the same three screens, 5 runs each, everything else unchanged. **This only checks the fix. It is not a new score**, because we had already seen the results on these screens.
 
-- Faded pictures, counting all 12 placeholder pictures on Shop and About: 57 of 60 before, 0 of 60 after.
+- Faded pictures, counting all 12 placeholder pictures on Shop and About in the 5 Haiku runs: 57 of 60 with `45f1c51`, 0 of 60 with `6e88572`. This is another count than the 28 of 60 above, which covers four of these places and all three models.
 - The cost was 7–17% higher than with `45f1c51`. The ranges overlap, so we cannot say whether the version is the reason. It was still 44–49% lower than with REST JSON and 14–32% lower than with Figma MCP.
 - On About, the input tokens were 11% above Figma MCP.
 
@@ -280,6 +299,8 @@ On 2026-12-30 Haiku 5.5 ran 15 more times with `6e88572`: the same three screens
 - **MCP was one saved response.** Figma's MCP server has more tools, and an agent can call them while it works. We tested neither.
 - **Fixed coordinates.** With Exact Design Spec, Haiku 5.5 placed 81–94% of the elements by coordinates (median per screen). With REST JSON it was 81–98%, with Figma MCP 4–20%. On About, two of the five runs with the spec used normal layout instead. Coordinates help the score and make code harder to change. Maintainability and other screen widths were not measured.
 - **What the scores miss.** The picture inside an image, and the exact outline of a shape, only show up in the pixel difference.
+- **Thin borders that moved.** The scorer measures to the nearest line of a border. A box that moved can be recorded as up to one border width closer than it is. The card in the README picture is 3 px off and recorded as 2 px. The rule is the same for every input.
+- **What the spec itself leaves out.** We changed one value at a time in recorded Figma data and looked for it in `spec.md`. [The numbers and the known losses](./evaluation/details.md#what-the-spec-leaves-out).
 - **We had seen part of it before.** Shop was also used in trial runs before the rules were fixed, and Pricing shares its cards with one of the earlier screens.
 - **Another comparison found no difference.** In an earlier private comparison with four screens we found no difference between the inputs.
 - **Not independent.** The author of the plugin made this evaluation with Claude Code. Another model reviewed it and the numbers were computed again by separate code, but no other person has checked it.
@@ -299,6 +320,9 @@ python3 docs/evaluation/make_charts.py
 |---|---|
 | [`runs.csv`](./evaluation/data/runs.csv) | One line for each of the 270 runs: scores, tokens, cost, time |
 | [`fix-check.csv`](./evaluation/data/fix-check.csv) | The 15 runs with the fixed version |
+| [`details.csv`](./evaluation/data/details.csv) | The supplementary measures of the 270 runs |
+| [`line-height.csv`](./evaluation/data/line-height.csv) | The 45 pages of Opus 5.5 scored again with rounded line heights |
+| [`spec-size.csv`](./evaluation/data/spec-size.csv) | Size of 35 frames as REST JSON and as `spec.md`, for the changelog |
 | [`summary.json`](./evaluation/data/summary.json) | Medians and verdicts, written by `summarize.py --write` |
 
 ### Run the experiment again

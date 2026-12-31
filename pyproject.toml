@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "exact-design-spec"
 version = "1.0.0"
-description = "Exact Design Spec for Figma: collect a pinned Figma file version, compile it into a Design IR with per-property accounting, and export an implementation spec nothing was silently dropped from."
+description = "Exact Design Spec for Figma: extract an implementation spec from a pinned Figma file version, with the values it cannot express marked in the spec."
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"

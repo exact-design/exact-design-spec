@@ -42,7 +42,7 @@ KNOWN_VARIABLES = {
     "HOME", "PWD", "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR", "CODEX_HOME", "FIGMA_TOKEN",
 }
 
-UVX = ["uvx", "--from", "git+https://github.com/joonseong11/exact-design-spec", "exact-design-spec"]
+UVX = ["uvx", "--from", "git+https://github.com/exact-design/exact-design-spec", "exact-design-spec"]
 LAUNCHERS = [["exact-design-spec"], ["python3", "-m", "exact_design_spec"], ["python3", "$HARNESS"], UVX]
 
 _FENCE = re.compile(r"^(?P<pad> *)```(?P<lang>[\w-]*)\n(?P<body>.*?)^(?P=pad)```$", re.M | re.S)

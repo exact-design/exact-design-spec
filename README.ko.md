@@ -7,6 +7,12 @@
 </p>
 
 <p align="center">
+  Claude Haiku 5.5 의 아이콘·박스 검사 통과율은 <strong>100%</strong> 였고, Figma MCP 를 쓰면 <strong>65&#8288;–&#8288;71%</strong> 였습니다.<br>
+  Opus 5.5 는 Figma MCP 보다 정확했지만 REST JSON 보다는 덜 정확했습니다.<br>
+  화면 3개, 화면마다 5회의 중앙값입니다. <a href="#평가">평가</a>
+</p>
+
+<p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-1.0.0-blue">
   <img alt="license" src="https://img.shields.io/badge/License-MIT-yellow.svg">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
@@ -19,49 +25,60 @@ Figma 시안의 값을 정확하게 뽑는 도구입니다. Claude Code·Codex �
 **1. 플러그인 설치.** Claude Code 에서는:
 
 ```bash
-claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin marketplace add exact-design/exact-design-spec
 claude plugin install exact-design-spec@exact-design-spec
 ```
 
 Codex 에서는:
 
 ```bash
-codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin marketplace add exact-design/exact-design-spec
 codex plugin add exact-design-spec@exact-design-spec
 ```
 
 **2. Figma 토큰.** personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 스코프는 `file_content:read`(필수)와 `file_metadata:read`(권장, 실행마다 [횟수 제한이 있는 요청](#figma-요청-제한)을 한 번 아낍니다)입니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
 
-**3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다.
+**3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다. Claude Code 에서는:
 
 ```text
 /exact-design-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+```
+
+Codex 에서는:
+
+```text
+$exact-design-spec:exact-design-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
 에이전트가 프레임을 수집·컴파일해 `spec.md` 를 건넵니다. 나중에 검증을 돌릴 의무는 생기지 않습니다.
 
 ## 평가
 
-**Claude Haiku 5.5 로 화면을 만들면 Exact Design Spec 이 Figma MCP 보다 정확했고 비용은 REST JSON 의 약 절반이었습니다.**
+결과는 모델마다 따로 적었습니다. 정확도 숫자는 아이콘·박스 검사 통과율이고, 화면 3개에서 화면마다 5회 실행한 중앙값입니다.
 
-- **Figma MCP 보다 정확합니다.** 세 화면 모두 아이콘·박스 검사를 100% 통과했습니다. MCP 는 65–71% 였습니다.
-- **REST JSON 과는 정확도 차이를 찾지 못했습니다.** REST JSON 은 98–100% 였습니다.
-- **비용은 REST JSON 의 약 절반입니다.** 입력 토큰은 78–86% 적습니다. MCP 보다는 비용이 27–37% 적었습니다.
+- **Haiku 5.5: Figma MCP 보다 정확합니다.** 세 화면 모두 100% 였고 MCP 는 65–71% 였습니다. 글자와 픽셀 차이도 더 좋았습니다.
+- **Haiku 5.5: 비용은 REST JSON 의 약 절반입니다.** 입력 토큰은 78–86% 적습니다. 정확도는 아이콘·박스에서 한 화면만 앞섰고 나머지는 차이를 찾지 못했습니다. MCP 보다는 비용이 27–37% 적었습니다.
+- **Opus 5.5: Figma MCP 보다 정확합니다.** 72–99% 였고 MCP 는 37–45% 였습니다. 글자와 픽셀 차이도 더 좋았습니다.
+- **Opus 5.5: REST JSON 보다 덜 정확합니다.** 72–99% 였고 REST JSON 은 98–100% 였습니다. 글자도 덜 정확했고, 픽셀 차이는 한 화면에서 뒤졌습니다.
+- **GPT-6.3 Astra: 뚜렷한 차이를 찾지 못했습니다.** 아이콘·박스에서 한 화면만 MCP 보다 앞섰습니다.
 
 <p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.ko.dark.svg"><img alt="통과한 아이콘·박스 검사. Claude Haiku 5.5 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 64.8%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 70.8%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 71.1%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.ko.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.ko.dark.svg"><img alt="화면 하나를 만드는 비용. Claude Haiku 5.5 · 낮을수록 좋음. 쇼핑 화면, Figma MCP: $0.031; 쇼핑 화면, REST JSON: $0.041; 쇼핑 화면, Exact Design Spec: $0.020; 소개 화면, Figma MCP: $0.029; 소개 화면, REST JSON: $0.044; 소개 화면, Exact Design Spec: $0.021; 가격 화면, Figma MCP: $0.026; 가격 화면, REST JSON: $0.038; 가격 화면, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.ko.dark.svg"><img alt="아이콘·박스 검사 통과율. Claude Haiku 5.5 · 5회 중앙값 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 64.8%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 70.8%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 71.1%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.ko.dark.svg"><img alt="화면 하나의 추정 API 비용. Claude Haiku 5.5 · 5회 중앙값 · 낮을수록 좋음. 쇼핑 화면, Figma MCP: $0.031; 쇼핑 화면, REST JSON: $0.041; 쇼핑 화면, Exact Design Spec: $0.020; 소개 화면, Figma MCP: $0.029; 소개 화면, REST JSON: $0.044; 소개 화면, Exact Design Spec: $0.021; 가격 화면, Figma MCP: $0.026; 가격 화면, REST JSON: $0.038; 가격 화면, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.ko.light.svg" width="400"></picture>
 </p>
 
-막대는 5회 실행의 중앙값입니다. "100%" 는 아이콘과 박스의 위치, 배경색, 테두리, 모서리, 그림자 검사를 모두 통과했다는 뜻입니다. 시안과 완전히 똑같다는 뜻은 아닙니다.
-
-**결과는 모델마다 다릅니다.** Opus 5.5 도 MCP 를 받았을 때보다 정확했지만 REST JSON 을 받았을 때보다는 덜 정확했습니다. GPT-6.3 Astra 에서는 뚜렷한 차이를 찾지 못했습니다.
+"100%" 는 아이콘과 박스의 위치, 배경색, 테두리, 모서리, 그림자 검사를 모두 통과했다는 뜻입니다. 시안과 완전히 똑같다거나 매번 만점이라는 뜻은 아닙니다. spec 을 받은 Haiku 실행 15회 중 11회가 모든 검사를 통과했고, 가장 낮은 실행은 89.7% 였습니다. 비용은 Claude Code 가 API 요금으로 추정한 값입니다.
 
 ### 화면으로 보면
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.ko.dark.png"><img alt="소개 화면의 같은 카드. Figma 시안, Figma MCP 로 만든 화면, Exact Design Spec 으로 만든 화면. Figma MCP 로 만든 카드는 2px 위에 있습니다." src="./docs/evaluation/img/comparison.ko.light.png" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.ko.dark.png"><img alt="소개 화면의 같은 카드. Figma 시안, Figma MCP 로 만든 화면, Exact Design Spec(커밋 45f1c51)으로 만든 화면. Figma MCP 로 만든 카드는 3px 위에 있습니다. Exact Design Spec 으로 만든 카드는 제자리에 있지만 안의 그림이 너무 흐립니다." src="./docs/evaluation/img/comparison.ko.light.png" width="800"></picture>
 
-Haiku 5.5 가 만든 소개 화면의 같은 카드입니다. 아래는 카드 모서리를 키운 것이고 점선은 시안에서 카드 윗선이 있는 자리입니다. MCP 로 만든 카드는 2px 위에 있습니다. 원래 크기에서는 알아보기 어려운 차이입니다. MCP 화면은 점수가 중앙값인 실행이고 Exact Design Spec 화면은 [고친 버전을 확인한 실행](./docs/evaluation.ko.md#버전)에서 가져왔습니다.
+Haiku 5.5 가 만든 소개 화면의 같은 카드입니다. 아래는 카드 모서리를 키운 것이고 점선은 시안에서 카드 윗선이 있는 자리입니다.
+
+- **Figma MCP:** 카드가 3px 위에 있습니다. 원래 크기에서는 알아보기 어려운 차이입니다. 이 화면의 카드 6개는 1–3px 씩 위에 있고, 이 카드는 3px 밀린 둘 중 하나입니다.
+- **Exact Design Spec:** 카드는 제자리에 있지만 안의 그림이 너무 흐립니다. 평가한 버전 `45f1c51` 의 결함이고 점수에는 드러나지 않습니다. [그 뒤에 고쳤고](./docs/evaluation.ko.md#버전), 확인해 보니 그림 60개 중 흐린 것은 0개였습니다.
+
+두 화면 모두 점수를 매긴 실행이고 규칙으로 골랐습니다. 아이콘·박스 점수가 중앙값인 실행이며, 여럿이면 첫 번째입니다.
 
 ### 모델별 결과
 
@@ -88,14 +105,14 @@ Haiku 5.5 가 만든 소개 화면의 같은 카드입니다. 아래는 카드 �
 
 ### 측정 방법
 
-| 항목 | 내용 |
+| 항&#8288;목 | 내용 |
 |---|---|
-| 과제 | 새 React 프로젝트에 화면 하나를 추가합니다. 답은 한 번만 내고 만든 화면을 볼 수 없습니다 |
-| 화면 | Figma 의 Simple Design System 에서 플러그인이 처음 보는 화면 3개: 쇼핑·가격(폭 1200px), 소개(375px) |
-| 시안 자료 | 저장해 둔 Figma MCP 의 `get_design_context` 응답 하나, REST API 의 JSON, `spec.md` 중 하나. 요청문·이미지·글꼴은 같습니다 |
-| 횟수 | 모델·화면·자료마다 5회, 모두 135회. 실패한 실행은 없습니다 |
-| 채점 | 프로그램이 Figma 의 렌더 이미지와 비교합니다. 모델은 채점에 쓰지 않습니다 |
-| "더 정확함" | 세 화면 중 두 화면 이상에서 2점(픽셀은 0.5점) 이상 앞서고, 뒤진 화면이 없을 때 |
+| 과&#8288;제 | 새 React 프로젝트에 화면 하나를 추가합니다. 답은 한 번만 내고 만든 화면을 볼 수 없습니다 |
+| 화&#8288;면 | Figma 의 Simple Design System 에서 플러그인 개발에 쓰지 않은 프레임 3개: 쇼핑·가격(폭 1200px), 소개(375px) |
+| 시&#8288;안 자&#8288;료 | 저장해 둔 Figma MCP 의 `get_design_context` 응답 하나, Figma 편집기에서 REST API 형식으로 내보낸 JSON, `spec.md` 중 하나. 각각 이미지 파일을 함께 줬습니다. 요청문·화면 이미지·글꼴은 같습니다 |
+| 횟&#8288;수 | 모델·화면·자료마다 5회, 모두 135회. 실패한 실행은 없습니다 |
+| 채&#8288;점 | 프로그램이 Figma 의 렌더 이미지와 비교합니다. 모델은 채점에 쓰지 않습니다 |
+| "더 정&#8288;확&#8288;함" | 세 화면 중 두 화면 이상에서 2점(픽셀은 0.5점) 이상 앞서고, 뒤진 화면이 없을 때 |
 
 결과를 참고하기 전에 알아 둘 점입니다.
 
@@ -154,7 +171,7 @@ Haiku 5.5 가 만든 소개 화면의 같은 카드입니다. 아래는 카드 �
 git 에서 한 번 설치합니다(PyPI·npm 패키지는 없습니다).
 
 ```bash
-pipx install git+https://github.com/joonseong11/exact-design-spec
+pipx install git+https://github.com/exact-design/exact-design-spec
 ```
 
 `uv tool install` 도 같은 주소를 받습니다. 명령은 세 개입니다. 두 값 모두 프레임 URL 에서 가져옵니다. 파일 키는 `/design/` 다음 부분이고, `node-id=12-34` 는 `12:34` 로 바꿉니다. 프레임이 여럿이면 쉼표로 잇습니다.
@@ -173,16 +190,16 @@ exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 
 렌더 이미지만 받지 못했을 때도 `collect` 는 `2` 로 끝나고, 출력에 `"complete": true` 와 `"imagesComplete": false` 가 나옵니다. spec 은 그 이미지를 쓰지 않으니 나머지 두 명령을 그대로 실행하면 됩니다. 이미지가 필요하면 나중에 `collect` 를 다시 실행하세요.
 
-설치 없이 실행하려면 모든 `exact-design-spec` 앞에 `uvx --from git+https://github.com/joonseong11/exact-design-spec` 을 붙입니다. 아래 예시도 마찬가지입니다.
+설치 없이 실행하려면 모든 `exact-design-spec` 앞에 `uvx --from git+https://github.com/exact-design/exact-design-spec` 을 붙입니다. 아래 예시도 마찬가지입니다.
 
 ```bash
 FILE_KEY="AbC123"
 NODE_IDS="12:34,12:56"
 OUT="figma-spec/$FILE_KEY"
 
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
-uvx --from git+https://github.com/joonseong11/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
 ```
 
 구현할 필요가 없는 레이어를 안쪽까지 통째로 빼려면:
@@ -261,8 +278,8 @@ Figma 는 시안을 돌려주는 엔드포인트의 호출 횟수를 제한합�
 | `collect` | 고정한 버전에서 기대한 것을 모두 수집 | 불완전: 노드·이미지 실패, Figma 요청 한도에 닿음, 또는 응답이 고정한 것과 다른 파일 버전을 보고함 | 입력 오류, 쓸 수 있는 토큰 없음, Figma 가 파일 요청을 거부, 또는 아무것도 쓰기 전에 한도에 닿아 멈춤(이전 증거는 그대로) |
 | `collect-graphics` | 요청한 파일이 모두 있음 | 받지 못한 그래픽이 있거나 Figma 요청 한도에 닿음. 받은 것은 남음 | 입력 오류, 쓸 수 있는 토큰 없음, REST 증거로 컴파일한 번들이 아님 |
 | `compile` | 컴파일됨. 빠진 화면은 stderr, 출력의 `accountingViolations` 는 이 버전이 모르는 속성의 수 | | 입력 오류, 또는 manifest 와 다른 파일 버전의 증거 |
-| `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
-| `export-copy` | 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음 | 입력 오류 |
+| `export-design` | spec 작성 | 거부: 요청한 화면이 수집되지 않음, 번들에 화면이 없음, 수집이 완료됐다는 표시가 없음(`--screens` 를 쓰면 확인하지 않음) | 입력 오류 |
+| `export-copy` | 작성 | 거부: 위와 같은 이유 | 입력 오류 |
 
 옵션을 잘못 쓰거나 필수 인자를 빠뜨린 사용법 오류는 어느 명령이든 `2` 로 끝나고 `usage:` 로 시작하는 줄을 출력합니다.
 
@@ -273,7 +290,7 @@ exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" -
 exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
 ```
 
-이 버전이 모르거나 표현하지 못하는 속성은 내보내기를 막지 않습니다. spec 에 표시하고 개수를 stderr 로 알립니다.
+이 버전이 모르거나 표현하지 못하는 속성은 내보내기를 막지 않습니다. spec 에 표시합니다. 모르는 속성의 개수는 stderr 로 알리고, 표현하지 못한 값이 있는 레이어의 수는 표준 출력 JSON 의 `layersNotFullyExpressed` 에 있습니다.
 
 ## spec 읽는 법
 
@@ -323,6 +340,7 @@ Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Ent
 |---|---|
 | [스킬](./skills/exact-design-spec/SKILL.md) | 에이전트가 따르는 절차 |
 | [평가](./docs/evaluation.ko.md) | 정확도와 비용을 잰 방법, 전체 결과, 실행별 자료 |
+| [보조 지표](./docs/evaluation/details.ko.md) | 밀린 거리, 허용 오차, CSS 값, spec 에서 빠지는 값 |
 | [아키텍처](./docs/architecture.md) | 수집·컴파일·내보내기가 어떻게 나뉘는지 |
 | [검증 모드](./docs/verification.md) | 실험적 게이트와 설정 |
 | [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |

@@ -1,0 +1,46 @@
+model,screen,input,run,icons_boxes_pct,text_pct,pixel_diff_pct
+Claude Opus 5.5,shop,Figma MCP,1,37.2414,86.6667,4.3982
+Claude Opus 5.5,shop,Figma MCP,2,37.2414,86.6667,4.3982
+Claude Opus 5.5,shop,Figma MCP,3,37.2414,86.6667,4.3982
+Claude Opus 5.5,shop,Figma MCP,4,37.2414,86.6667,4.3982
+Claude Opus 5.5,shop,Figma MCP,5,37.2414,86.6667,4.3982
+Claude Opus 5.5,shop,REST JSON,1,99.3103,100,0.9651
+Claude Opus 5.5,shop,REST JSON,2,100,100,0.9926
+Claude Opus 5.5,shop,REST JSON,3,100,100,1.1694
+Claude Opus 5.5,shop,REST JSON,4,96.5517,100,1.661
+Claude Opus 5.5,shop,REST JSON,5,100,100,1.1894
+Claude Opus 5.5,shop,spec.md,1,87.5862,100,1.0267
+Claude Opus 5.5,shop,spec.md,2,98.6207,100,1.3138
+Claude Opus 5.5,shop,spec.md,3,100,100,1.2411
+Claude Opus 5.5,shop,spec.md,4,87.5862,100,1.326
+Claude Opus 5.5,shop,spec.md,5,99.3103,100,1.0123
+Claude Opus 5.5,about,Figma MCP,1,32.3077,85.2941,8.4929
+Claude Opus 5.5,about,Figma MCP,2,35.3846,85.2941,5.8798
+Claude Opus 5.5,about,Figma MCP,3,44.6154,86.9281,3.9819
+Claude Opus 5.5,about,Figma MCP,4,72.3077,98.6928,2.5882
+Claude Opus 5.5,about,Figma MCP,5,93.8462,100,1.4728
+Claude Opus 5.5,about,REST JSON,1,100,100,1.347
+Claude Opus 5.5,about,REST JSON,2,98.4615,100,1.357
+Claude Opus 5.5,about,REST JSON,3,98.4615,100,1.3696
+Claude Opus 5.5,about,REST JSON,4,98.4615,100,1.9992
+Claude Opus 5.5,about,REST JSON,5,100,100,1.9766
+Claude Opus 5.5,about,spec.md,1,93.8462,100,1.3733
+Claude Opus 5.5,about,spec.md,2,95.3846,100,1.3583
+Claude Opus 5.5,about,spec.md,3,95.3846,100,1.3583
+Claude Opus 5.5,about,spec.md,4,95.3846,100,1.3583
+Claude Opus 5.5,about,spec.md,5,95.3846,100,1.3583
+Claude Opus 5.5,pricing-desktop,Figma MCP,1,59.7938,89.3905,2.3983
+Claude Opus 5.5,pricing-desktop,Figma MCP,2,36.0825,85.3273,3.7347
+Claude Opus 5.5,pricing-desktop,Figma MCP,3,36.0825,85.3273,3.7347
+Claude Opus 5.5,pricing-desktop,Figma MCP,4,43.299,85.3273,3.1777
+Claude Opus 5.5,pricing-desktop,Figma MCP,5,47.4227,85.3273,3.1776
+Claude Opus 5.5,pricing-desktop,REST JSON,1,97.9381,98.6456,1.0099
+Claude Opus 5.5,pricing-desktop,REST JSON,2,78.3505,97.7427,1.4727
+Claude Opus 5.5,pricing-desktop,REST JSON,3,100,96.3883,1.0345
+Claude Opus 5.5,pricing-desktop,REST JSON,4,100,100,0.7874
+Claude Opus 5.5,pricing-desktop,REST JSON,5,81.4433,94.3567,1.4266
+Claude Opus 5.5,pricing-desktop,spec.md,1,98.9691,98.8713,0.823
+Claude Opus 5.5,pricing-desktop,spec.md,2,98.9691,98.8713,0.8238
+Claude Opus 5.5,pricing-desktop,spec.md,3,98.9691,98.8713,0.8242
+Claude Opus 5.5,pricing-desktop,spec.md,4,88.6598,98.8713,0.8507
+Claude Opus 5.5,pricing-desktop,spec.md,5,98.9691,98.8713,0.8248

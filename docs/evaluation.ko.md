@@ -4,22 +4,22 @@
 
 에이전트가 React 프로젝트에 화면 하나를 추가합니다. Figma MCP 응답이나 REST JSON 대신 `spec.md` 를 받으면 결과가 시안에 더 가까워질까요?
 
-**플러그인이 처음 보는 화면 3개의 결과입니다.**
+**플러그인 개발에 쓰지 않은 화면 3개의 결과입니다.**
 
-- **Claude Haiku 5.5:** 세 지표 모두 Figma MCP 를 받았을 때보다 정확했습니다. REST JSON 과는 뚜렷한 차이를 찾지 못했고 비용은 약 절반이었습니다.
-- **Claude Opus 5.5:** 세 지표 모두 Figma MCP 를 받았을 때보다 정확했습니다. REST JSON 을 받았을 때보다는 아이콘·박스와 글자가 덜 정확했습니다.
-- **GPT-6.3 Astra:** 뚜렷한 차이를 찾지 못했습니다. 어떤 자료를 받아도 만점에 가까웠습니다.
+- **Claude Haiku 5.5:** 세 지표 모두 Figma MCP 를 받았을 때보다 정확했습니다. REST JSON 과 비교하면 아이콘·박스에서 한 화면만 앞섰고 나머지는 차이를 찾지 못했습니다. 비용은 약 절반이었습니다.
+- **Claude Opus 5.5:** 세 지표 모두 Figma MCP 를 받았을 때보다 정확했습니다. REST JSON 을 받았을 때보다는 아이콘·박스와 글자가 덜 정확했고, 픽셀 차이는 한 화면에서 뒤졌습니다.
+- **GPT-6.3 Astra:** 아이콘·박스에서 한 화면만 Figma MCP 보다 앞섰고, 나머지는 뚜렷한 차이를 찾지 못했습니다. 어떤 자료를 받아도 만점에 가까웠습니다.
 
 결과 표와 그래프의 "Exact Design Spec" 은 `spec.md` 를 받은 실행입니다. 평가할 때 이 도구의 이름은 Exact Spec 이었습니다.
 
 <p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-haiku.ko.dark.svg"><img alt="통과한 아이콘·박스 검사. Claude Haiku 5.5 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 64.8%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 70.8%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 71.1%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 100%." src="./evaluation/img/accuracy-haiku.ko.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-opus.ko.dark.svg"><img alt="통과한 아이콘·박스 검사. Claude Opus 5.5 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 37.2%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 71.7%; 소개 화면, Figma MCP: 44.6%; 소개 화면, REST JSON: 98.5%; 소개 화면, Exact Design Spec: 84.6%; 가격 화면, Figma MCP: 43.3%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 99.0%." src="./evaluation/img/accuracy-opus.ko.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-astra.ko.dark.svg"><img alt="통과한 아이콘·박스 검사. GPT-6.3 Astra · 높을수록 좋음. 쇼핑 화면, Figma MCP: 98.6%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 100%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 97.9%; 가격 화면, REST JSON: 100%; 가격 화면, Exact Design Spec: 100%." src="./evaluation/img/accuracy-astra.ko.light.svg" width="400"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/cost-haiku.ko.dark.svg"><img alt="화면 하나를 만드는 비용. Claude Haiku 5.5 · 낮을수록 좋음. 쇼핑 화면, Figma MCP: $0.031; 쇼핑 화면, REST JSON: $0.041; 쇼핑 화면, Exact Design Spec: $0.020; 소개 화면, Figma MCP: $0.029; 소개 화면, REST JSON: $0.044; 소개 화면, Exact Design Spec: $0.021; 가격 화면, Figma MCP: $0.026; 가격 화면, REST JSON: $0.038; 가격 화면, Exact Design Spec: $0.018." src="./evaluation/img/cost-haiku.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-haiku.ko.dark.svg"><img alt="아이콘·박스 검사 통과율. Claude Haiku 5.5 · 5회 중앙값 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 64.8%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 70.8%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 71.1%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 100%." src="./evaluation/img/accuracy-haiku.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-opus.ko.dark.svg"><img alt="아이콘·박스 검사 통과율. Claude Opus 5.5 · 5회 중앙값 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 37.2%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 71.7%; 소개 화면, Figma MCP: 44.6%; 소개 화면, REST JSON: 98.5%; 소개 화면, Exact Design Spec: 84.6%; 가격 화면, Figma MCP: 43.3%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 99.0%." src="./evaluation/img/accuracy-opus.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/accuracy-astra.ko.dark.svg"><img alt="아이콘·박스 검사 통과율. GPT-6.3 Astra · 5회 중앙값 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 98.6%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 100%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 97.9%; 가격 화면, REST JSON: 100%; 가격 화면, Exact Design Spec: 100%." src="./evaluation/img/accuracy-astra.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./evaluation/img/cost-haiku.ko.dark.svg"><img alt="화면 하나의 추정 API 비용. Claude Haiku 5.5 · 5회 중앙값 · 낮을수록 좋음. 쇼핑 화면, Figma MCP: $0.031; 쇼핑 화면, REST JSON: $0.041; 쇼핑 화면, Exact Design Spec: $0.020; 소개 화면, Figma MCP: $0.029; 소개 화면, REST JSON: $0.044; 소개 화면, Exact Design Spec: $0.021; 가격 화면, Figma MCP: $0.026; 가격 화면, REST JSON: $0.038; 가격 화면, Exact Design Spec: $0.018." src="./evaluation/img/cost-haiku.ko.light.svg" width="400"></picture>
 </p>
 
-차례: [방법](#방법) · [결과](#결과) · [토큰과 비용](#토큰과-비용) · [버전](#버전) · [한계](#한계) · [다시 돌리는 방법](#다시-돌리는-방법) · [출처](#출처)
+차례: [방법](#방법) · [결과](#결과) · [토큰과 비용](#토큰과-비용) · [버전](#버전) · [한계](#한계) · [보조 지표](./evaluation/details.ko.md) · [다시 돌리는 방법](#다시-돌리는-방법) · [출처](#출처)
 
 ## 방법
 
@@ -39,26 +39,26 @@
 
 모두 Figma 의 Simple Design System 에 있는 페이지입니다. 가격은 미리 정해 두었습니다. 쇼핑과 소개는 규칙으로 골랐습니다. 사람 사진이 없는 페이지 중에서 폭마다 보이는 레이어가 가장 많은 것입니다.
 
-플러그인은 같은 디자인 시스템의 다른 프레임 17개로 개발했습니다. 화면은 처음 보는 것이지만 디자인 시스템은 처음이 아닙니다.
+플러그인은 같은 디자인 시스템의 다른 프레임 17개로 개발했습니다. 그래서 프레임은 새것이지만 디자인 시스템은 새것이 아닙니다. 그 가운데 둘은 완전히 새것도 아니었습니다([한계](#한계)).
 
 ### 비교한 자료
 
 | 자료 | 시안 데이터 | 아이콘·이미지 파일 |
 |---|---|---|
 | Figma MCP | 화면마다 `get_design_context` 응답 하나. React 와 TypeScript 로 요청했고 이미지 주소를 로컬 파일로 바꿨습니다 | MCP 가 붙인 이름 그대로 |
-| REST JSON | `GET /v1/files/:key/nodes` 의 응답(geometry 제외) | Exact Design Spec 과 같은 파일 |
+| REST JSON | Figma 편집기에서 `GET /v1/files/:key/nodes` 의 형식으로 내보낸 JSON(geometry 제외) | Exact Design Spec 과 같은 파일 |
 | Exact Design Spec | `spec.md` | `collect-graphics` 가 노드 id 로 붙인 이름 |
 
 요청문, 화면의 2배 크기 이미지, 글꼴, 프로젝트는 모든 실행에 똑같이 줬습니다.
 
-- REST JSON 은 한 달 API 한도를 다 써서 Figma 편집기에서 REST 형식으로 내보냈습니다. 둘 다 있는 예전 화면에서 비교하니 화면에 보이는 값은 모두 같았습니다.
+- 한 달 API 한도를 다 써서 JSON 은 API 가 아니라 Figma 편집기에서 내보냈습니다. `spec.md` 도 같은 자료로 만들었습니다. 둘 다 있는 예전 화면에서 비교하니 화면에 보이는 값은 모두 같았습니다.
 - REST JSON 에 아이콘 파일을 함께 준 것은 REST 에 유리한 조건입니다. API 응답에는 아이콘 파일이 없습니다.
 
 ### 모델과 횟수
 
 Claude Opus 5.5 와 Claude Haiku 5.5 는 Claude Code 2.1.358 에서, GPT-6.3 Astra 는 Codex CLI 0.180.0 에서 실행했습니다. effort 는 모두 `medium` 입니다.
 
-모델·화면·자료의 조합마다 5회씩, 고정한 시드로 순서를 섞어 실행했습니다. 새 화면 3개가 135회이고 판정에 넣지 않는 예전 화면 3개가 135회입니다. 270회 중 실패한 실행은 없습니다.
+모델·화면·자료의 조합마다 5회씩, 고정한 시드로 순서를 섞어 실행했습니다. 이 화면 3개가 135회이고 판정에 넣지 않는 예전 화면 3개가 135회입니다. 270회 중 실패한 실행은 없습니다.
 
 실행마다 새 폴더에서 새 세션을 열었습니다. 다른 실행이나 사용자 파일은 샌드박스로 막았고 사용자 설정·플러그인·훅·MCP 서버는 껐습니다. CLI 자체가 실패했을 때만 다시 시작했고 답을 보고 다시 돌린 적은 없습니다.
 
@@ -80,9 +80,9 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 
 ### 실행 전에 고정한 것
 
-규칙, 화면, 정답, 입력 자료, 채점기, 플러그인 버전은 첫 실행 전인 2026-12-27 에 해시로 고정했습니다. 그 목록의 SHA-256 은 `fc78e49b957d69b6e2fb2dc3071e6a450e0e83bdf5c97c0706f079e73dc8d114` 입니다. 결과가 어떻든 모든 실행을 공개하기로도 미리 정했습니다.
+규칙, 화면, 정답, 입력 자료, 채점기, 플러그인 버전은 2026-12-27, 점수에 넣는 첫 실행 전에 해시로 고정했습니다. 그 목록의 SHA-256 은 `fc78e49b957d69b6e2fb2dc3071e6a450e0e83bdf5c97c0706f079e73dc8d114` 입니다. 결과가 어떻든 점수에 넣는 모든 실행을 공개하기로도 미리 정했습니다.
 
-평가 설계는 Anthropic 의 [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)를 토대로 시작했습니다. 어느 규칙이 글의 어느 대목에서 왔는지는 기록해 두지 않았습니다. 그래서 규칙마다 출처를 달지는 않았습니다.
+평가 설계는 Anthropic 의 [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)를 토대로 시작했습니다. 어느 규칙이 글의 어느 대목에서 왔는지는 기록해 두지 않았습니다. 그래서 여기 규칙이 그 글에서 왔다고 주장하지 않습니다.
 
 ### 판정 규칙
 
@@ -160,7 +160,7 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 
 ### 허용 오차를 넓히면
 
-작은 밀림 하나가 그 아래를 모두 밀어내고 밀린 요소는 각각 틀린 것으로 셉니다. 아래 표는 아이콘·박스의 위치를 1px 대신 8px 까지 봐준 결과입니다. Figma MCP 와의 차이는 줄지만 남아 있습니다. GPT-6.3 Astra 만 예외입니다. 이 표는 판정에 쓰지 않았습니다.
+작은 밀림 하나가 그 아래를 모두 밀어내고 밀린 요소는 각각 틀린 것으로 셉니다. 아래 표는 아이콘·박스의 위치를 1px 대신 8px 까지 봐준 결과입니다. Figma MCP 와의 차이는 줄지만 남아 있습니다. GPT-6.3 Astra 만 예외입니다. 시험 실행을 본 뒤, 점수에 넣는 실행을 하기 전에 추가한 표이고 판정에는 쓰지 않았습니다.
 
 | 모델 | 화면 | Figma MCP | REST JSON | Exact Design Spec |
 |---|---|---:|---:|---:|
@@ -173,6 +173,25 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 | GPT-6.3 Astra | 쇼핑 | 100 | 100 | 100 |
 | GPT-6.3 Astra | 소개 | 100 | 100 | 100 |
 | GPT-6.3 Astra | 가격 | 100 | 100 | 100 |
+
+요소가 얼마나 밀렸는지도 쟀습니다. 가장 크게 밀린 거리(px)와 위치가 틀린 요소의 수이고, 각각 5회의 중앙값입니다.
+
+| 모델 | 화면 | Figma MCP | REST JSON | Exact Design Spec |
+|---|---|---:|---:|---:|
+| Haiku 5.5 | 쇼핑 | 3.50 px / 46 | 1.38 px / 0 | 1.42 px / 0 |
+| Haiku 5.5 | 소개 | 4.86 px / 25 | 1.23 px / 0 | 1.23 px / 0 |
+| Haiku 5.5 | 가격 | 4.00 px / 45 | 2.03 px / 3 | 1.53 px / 1 |
+| Opus 5.5 | 쇼핑 | 12.54 px / 110 | 1.42 px / 0 | 6.00 px / 54 |
+| Opus 5.5 | 소개 | 4.32 px / 60 | 1.50 px / 1 | 9.25 px / 25 |
+| Opus 5.5 | 가격 | 24.30 px / 87 | 3.21 px / 8 | 2.54 px / 6 |
+| GPT-6.3 Astra | 쇼핑 | 1.62 px / 0 | 1.42 px / 0 | 1.42 px / 0 |
+| GPT-6.3 Astra | 소개 | 1.20 px / 0 | 1.20 px / 0 | 1.20 px / 0 |
+| GPT-6.3 Astra | 가격 | 2.54 px / 5 | 1.53 px / 0 | 1.53 px / 0 |
+
+- **소개 화면의 Opus 5.5 는 spec 을 받았을 때 Figma MCP 보다 더 크게 밀렸습니다.** 9.25px 대 4.32px 입니다. 위치가 틀린 요소는 25개 대 60개로 더 적었습니다. 8px 까지 봐주면 글자는 spec 이 98.7%, Figma MCP 가 100% 입니다.
+- REST JSON 과 비교하면 spec 을 받은 Opus 5.5 는 위치가 틀린 요소가 쇼핑(54개 대 0개)과 소개(25개 대 1개)에서 더 많았습니다.
+
+[다른 보조 지표](./evaluation/details.ko.md): 허용 오차 2·4·8px 의 아이콘·박스와 글자, 점수를 이루는 항목, 화면에서 읽은 CSS 값, 출력 토큰과 시간입니다.
 
 ### 예전 화면
 
@@ -236,7 +255,7 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 
 ### 비용
 
-한 번 실행하는 비용의 중앙값(미국 달러)입니다. Claude Code 가 API 요금으로 계산해 보고한 값입니다. Codex CLI 는 비용을 보고하지 않아 GPT-6.3 Astra 는 없습니다.
+한 번 실행할 때의 추정 API 비용(미국 달러)이고 5회의 중앙값입니다. Claude Code 가 API 요금으로 계산한 값이며 실제 청구액이 아닙니다. Codex CLI 는 비용을 보고하지 않아 GPT-6.3 Astra 는 없습니다.
 
 | 모델 | 화면 | Figma MCP | REST JSON | Exact Design Spec | MCP 와 비교 | REST 와 비교 |
 |---|---|---:|---:|---:|---:|---:|
@@ -256,15 +275,15 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 | 그림이 흐려짐 | 내보낸 그림에는 레이어의 투명도가 이미 들어 있는데 spec 에도 그 투명도를 적었습니다. 투명도를 두 번 넣은 화면이 나왔습니다 | 그림에 이미 들어 있다고 spec 에 적습니다 |
 | 줄 높이 | Figma 는 22.4px 인 줄을 22px 로 그립니다. CSS 에 22.4 를 쓰면 줄마다 아래가 조금씩 밀립니다 | 글자 상자로 확인되는 곳에는 `22 (Figma 22.4)` 로 적습니다 |
 
-**흐려진 그림은 점수에 드러나지 않아** 따로 셌습니다. 회색 대체 그림이 있는 네 곳(쇼핑 한 곳, 소개 세 곳)을 자료마다 15개 화면에서 확인했습니다. Exact Design Spec 은 60번 중 28번, REST JSON 은 60번 중 13번 흐려졌고, Figma MCP 는 한 번도 없었습니다.
+**흐려진 그림은 점수에 드러나지 않아** 따로 셌습니다. 회색 대체 그림이 있는 네 곳(쇼핑 한 곳, 소개 세 곳)을 세 모델이 만든 화면에서 모두 확인했습니다. 한 곳에 화면 15개씩, 자료마다 60번입니다. Exact Design Spec 은 60번 중 28번, REST JSON 은 60번 중 13번 흐려졌고, Figma MCP 는 한 번도 없었습니다.
 
-**Opus 5.5 가 REST JSON 보다 덜 정확했던 까닭은 줄 높이일 가능성이 큽니다.** Opus 가 이미 만든 화면에서 줄 높이만 정수로 바꿔 다시 채점했습니다. 아이콘·박스가 쇼핑은 71.7% 에서 98.6% 로, 소개는 84.6% 에서 95.4% 로 올랐고, 가격은 99.0% 그대로였습니다. 새 `spec.md` 를 받은 Opus 가 실제로 그만큼 하는지는 재지 않았습니다.
+**Opus 5.5 가 REST JSON 보다 덜 정확했던 까닭은 줄 높이일 가능성이 큽니다.** Opus 가 이미 만든 화면에서 줄 높이만 정수로 바꿔 다시 채점했습니다. 아이콘·박스가 쇼핑은 71.7% 에서 98.6% 로, 소개는 84.6% 에서 95.4% 로 올랐고, 가격은 99.0% 그대로였습니다. 평가가 끝난 뒤 따로 잰 것이고 [자료](./evaluation/data/line-height.csv)도 따로 있습니다. 새 `spec.md` 를 받은 Opus 가 실제로 그만큼 하는지는 재지 않았습니다.
 
 ### 고친 버전 확인
 
-2026-12-30 에 Haiku 5.5 를 `6e88572` 로 15회 더 돌렸습니다. 같은 화면 3개를 5회씩이고 나머지 조건도 같습니다. **고친 것을 확인한 실행이고 새 점수가 아닙니다.** 이미 본 화면이기 때문입니다.
+2026-12-30 에 Haiku 5.5 를 `6e88572` 로 15회 더 돌렸습니다. 같은 화면 3개를 5회씩이고 나머지 조건도 같습니다. **고친 것을 확인한 실행이고 새 점수가 아닙니다.** 이 화면들의 결과를 이미 봤기 때문입니다.
 
-- 흐려진 그림은 쇼핑과 소개의 대체 그림 12개를 모두 세어 60번 중 57번에서 60번 중 0번이 됐습니다.
+- 흐려진 그림은 Haiku 실행 5회에서 쇼핑과 소개의 대체 그림 12개를 모두 셌습니다. `45f1c51` 은 60번 중 57번, `6e88572` 는 60번 중 0번입니다. 위의 60번 중 28번은 이 가운데 네 곳을 세 모델에서 센 것이라 세는 대상이 다릅니다.
 - 비용은 `45f1c51` 보다 7–17% 높았습니다. 범위가 겹쳐서 버전 때문인지는 알 수 없습니다. 그래도 REST JSON 보다 44–49%, Figma MCP 보다 14–32% 낮았습니다.
 - 소개 화면의 입력 토큰은 Figma MCP 보다 11% 많았습니다.
 
@@ -280,6 +299,8 @@ Figma 와 Chrome 은 그리는 방식이 달라 픽셀 차이 0% 는 나올 수 
 - **MCP 는 저장해 둔 응답 하나였습니다.** Figma 의 MCP 서버에는 다른 도구도 있고, 에이전트가 일하면서 부를 수도 있습니다. 둘 다 시험하지 않았습니다.
 - **좌표로 고정한 코드입니다.** Haiku 5.5 는 Exact Design Spec 을 받으면 요소의 81–94% 를 좌표로 고정했습니다(화면별 중앙값). REST JSON 은 81–98%, Figma MCP 는 4–20% 였습니다. 다만 소개 화면에서는 spec 을 받은 5회 중 2회가 일반 배치를 썼습니다. 좌표로 고정하면 점수에는 유리하지만 고치기 어렵습니다. 유지보수성과 다른 화면 폭은 재지 않았습니다.
 - **점수가 놓치는 것이 있습니다.** 이미지 안의 그림과 도형의 정확한 외곽선은 픽셀 차이에만 나타납니다.
+- **밀린 얇은 테두리.** 채점기는 테두리에서 가장 가까운 선까지의 거리를 잽니다. 그래서 밀린 박스가 실제보다 테두리 두께만큼 가깝게 기록될 수 있습니다. README 비교 그림의 카드는 3px 밀렸지만 기록은 2px 입니다. 규칙은 모든 자료에 똑같습니다.
+- **spec 에서 빠지는 값이 있습니다.** 기록해 둔 Figma 데이터의 값을 하나씩 바꾸고 `spec.md` 에 나타나는지 확인했습니다. [숫자와 알려진 손실](./evaluation/details.ko.md#spec-에서-빠지는-값).
 - **일부는 미리 봤습니다.** 쇼핑은 규칙을 고정하기 전 시험 실행에도 썼고, 가격에는 예전 화면 하나와 같은 카드가 있습니다.
 - **차이가 없던 비교도 있습니다.** 앞선 비공개 비교(화면 4개)에서는 자료 사이의 차이를 찾지 못했습니다.
 - **독립된 평가가 아닙니다.** 플러그인을 만든 사람이 Claude Code 와 함께 평가했습니다. 다른 모델이 검토했고 숫자는 별도 코드로 다시 계산했지만 다른 사람이 확인하지는 않았습니다.
@@ -299,6 +320,9 @@ python3 docs/evaluation/make_charts.py
 |---|---|
 | [`runs.csv`](./evaluation/data/runs.csv) | 270회 실행이 한 줄씩: 점수, 토큰, 비용, 시간 |
 | [`fix-check.csv`](./evaluation/data/fix-check.csv) | 고친 버전으로 돌린 15회 |
+| [`details.csv`](./evaluation/data/details.csv) | 270회 실행의 보조 지표 |
+| [`line-height.csv`](./evaluation/data/line-height.csv) | 줄 높이를 정수로 바꿔 다시 채점한 Opus 5.5 의 화면 45개 |
+| [`spec-size.csv`](./evaluation/data/spec-size.csv) | 프레임 35개의 REST JSON 과 `spec.md` 크기. 변경 이력의 근거입니다 |
 | [`summary.json`](./evaluation/data/summary.json) | 중앙값과 판정. `summarize.py --write` 가 만듭니다 |
 
 ### 실험을 다시 하기

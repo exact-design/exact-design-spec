@@ -6,7 +6,7 @@
 <!-- 공개일에: 아래 1.0.0 의 날짜를 머지·태그하는 날로 바꾸고 이 줄을 지웁니다. -->
 ## [1.0.0] — 2026-12-31
 
-제품 이름을 **Exact Design Spec** 으로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
+제품 이름을 **Exact Design Spec** 으로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 플러그인과 CLI 는 GitHub 저장소에서 설치합니다. PyPI·npm 패키지는 없습니다.
 
 ### 0.7.1(`figma-lossless`)에서 옮겨 오기
 
@@ -16,17 +16,17 @@
 # Claude Code
 claude plugin uninstall figma-lossless@figma-lossless-dev
 claude plugin marketplace remove figma-lossless-dev
-claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin marketplace add exact-design/exact-design-spec
 claude plugin install exact-design-spec@exact-design-spec
 
 # Codex
 codex plugin remove figma-lossless@figma-lossless-dev
 codex plugin marketplace remove figma-lossless-dev
-codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin marketplace add exact-design/exact-design-spec
 codex plugin add exact-design-spec@exact-design-spec
 ```
 
-- 스킬 호출은 `/exact-design-spec`, 터미널 명령은 `exact-design-spec`, 환경변수는 `EXACT_DESIGN_SPEC_*` 로 바꿉니다.
+- 스킬 호출은 Claude Code 에서 `/exact-design-spec`, Codex 에서 `$exact-design-spec:exact-design-spec`, 터미널 명령은 `exact-design-spec`, 환경변수는 `EXACT_DESIGN_SPEC_*` 로 바꿉니다.
 - `spec.md` 는 새 버전으로 다시 수집하고 컴파일해 뽑습니다. 형식이 바뀌어 예전 파일과 줄 단위로 비교할 수 없습니다.
 - 예전 `.figma-lossless/` 와 `~/.cache/figma-lossless` 는 더 이상 읽지 않습니다. 검증 모드를 켜 두었다면
   `exact-design-spec mode --set verify` 를 다시 실행합니다. 강제 훅은 없어졌습니다.
@@ -35,7 +35,7 @@ codex plugin add exact-design-spec@exact-design-spec
 
 - **이름 변경.** 플러그인·마켓플레이스 `exact-design-spec`(설치 id `exact-design-spec@exact-design-spec`), 표시 이름 "Exact Design Spec",
   파이썬 배포 이름 `exact-design-spec`, import 패키지 `exact_design_spec`(`src/figma_lossless` → `src/exact_design_spec`), 콘솔 스크립트
-  `exact-design-spec`, `python -m exact_design_spec`. 스킬은 `skills/verify-design` → `skills/exact-design-spec`(호출은 `/exact-design-spec`).
+  `exact-design-spec`, `python -m exact_design_spec`. 스킬은 `skills/verify-design` → `skills/exact-design-spec`.
   Figma 의 브랜드 지침이 제품 이름 안의 "Figma"/"Fig" 를 금지해, "for Figma" 는 설명어로만 둡니다.
 - **환경변수** `FIGMA_LOSSLESS_*` → `EXACT_DESIGN_SPEC_*`(`MODE`, `CACHE_DIR`, `NO_BOOTSTRAP`). **모드 디렉터리**
   `.figma-lossless/` → `.exact-design-spec/`, **캐시** `~/.cache/figma-lossless` → `~/.cache/exact-design-spec`.
@@ -46,11 +46,12 @@ codex plugin add exact-design-spec@exact-design-spec
 - **검증 모드는 잠긴 실험 기능입니다.** 모드 잠금(`mode.py`)·`validate`·캡처 어댑터·`propose-*` 는 그대로이고
   문서에 "experimental" 로 표시했습니다. 훅이 없으므로 `mode --set verify` 는 더 이상 훅을 켜지 않습니다.
 - **Pillow 는 선택 의존성입니다.** 추출 경로는 표준 라이브러리만 씁니다. 검증 모드용 `verify` extra
-  (`pip install "exact-design-spec[verify] @ git+https://github.com/joonseong11/exact-design-spec"`)로 옮겼습니다.
+  (`pip install "exact-design-spec[verify] @ git+https://github.com/exact-design/exact-design-spec"`)로 옮겼습니다.
   플러그인 런처(`run_harness.py`)는 검증 명령에서만 격리 가상환경을 만들고, 추출 명령은 일반 `python3` 로 돕니다.
 - **`spec.md` 의 형식이 바뀌었습니다.** 레이어 하나가 한 줄입니다. 위치와 크기, 레이아웃, 색, 글꼴, 효과를 CSS
-  값과 평범한 낱말로 적고, 기본값과 보이지 않는 값은 적지 않습니다. 공개 파일에서 받은 화면 35개로 재면 원본 REST
-  JSON 의 53% 이던 크기가 5% 가 됐습니다.
+  값과 평범한 낱말로 적고, 기본값과 보이지 않는 값은 적지 않습니다. 공개 파일에서 받은 화면 35개로 재면 합계 크기가
+  REST JSON(도형 데이터 제외, 공백 없이 적은 것)의 15.5%(0.7.1)에서 5.7% 로 줄었습니다. 평가와는 별도로 잰 것이고 화면별
+  크기는 [spec-size.csv](docs/evaluation/data/spec-size.csv)에 있습니다.
   - 반복되는 레이어는 `same as above` 로 줄이고, 벡터로 그린 아이콘·로고는 내보낼 노드 id 가 있는 `graphic` 한 줄로
     적습니다. 문서 머리에 내보낼 그래픽, 이미지, 글꼴, `⚠` 개수를 모읍니다.
   - 이름을 아는 변수는 값 옆에 적고, 모르는 변수는 문서 끝의 표 하나에 모읍니다.
@@ -63,7 +64,7 @@ codex plugin add exact-design-spec@exact-design-spec
   레이어의 문구도 들어가고, 항목마다 `visible` 필드(CSV 는 마지막 열)가 붙습니다. 검증 모드는 지금까지처럼
   다듬은 값을 따로 씁니다.
 - **`compile --rest-input` 만 주면 같은 디렉터리의 MCP 캡처를 읽지 않습니다.** 함께 컴파일하려면 `--input` 을 줍니다.
-- 저장소 주소는 `https://github.com/joonseong11/exact-design-spec` 입니다.
+- 저장소 주소는 `https://github.com/exact-design/exact-design-spec` 입니다.
 
 ### 수정 — 스펙에서 조용히 빠지던 것
 
@@ -99,11 +100,11 @@ codex plugin add exact-design-spec@exact-design-spec
 ### 수정 — 공개 전 2차 벤치마크의 결과를 보고 고친 것
 
 2차 벤치마크는 이 수정 전의 커밋 `45f1c51` 로 돌렸습니다. 아래 둘은 그 결과를 본 뒤에 바꾼
-것입니다. 바꾼 커밋 `6e88572` 로는 투명도 결함이 사라졌는지만 다시 확인했습니다(Haiku 5.5, 공개 화면 3개를 5번씩,
-흐려진 그림 60개 중 0개). 전체 점수는 다시 재지 않았습니다. 이 버전의 `spec.md` 는 제품 이름이 찍히는 줄만 `6e88572` 와 다릅니다.
+것입니다. 바꾼 커밋 `6e88572` 로는 투명도 결함이 사라졌는지만 다시 확인했습니다(Haiku 5.5, 공개 화면 3개를 5번씩.
+그림 12곳을 5번씩 세어 `45f1c51` 은 60개 중 57개, `6e88572` 는 60개 중 0개가 흐렸습니다). 전체 점수는 다시 재지 않았습니다. 이 버전의 `spec.md` 는 제품 이름이 찍히는 줄만 `6e88572` 와 다릅니다.
 
 - **두 번 적용되던 투명도.** 레이어를 내보낸 파일에는 그 레이어의 투명도가 이미 들어 있습니다. 이미지를 채운 레이어에
-  대해서는 이 말이 스킬에만 있고 `spec.md` 에는 없어서, `spec.md` 만 받은 모델이 투명도를 한 번 더 넣어 그림 60개 중 28개가 흐려졌습니다. 이제 이미지를 채운
+  대해서는 이 말이 스킬에만 있고 `spec.md` 에는 없어서, `spec.md` 만 받은 모델이 투명도를 한 번 더 넣어 그림이 흐려졌습니다. 세 모델의 화면에서 네 곳을 세면 60개 중 28개입니다. 이제 이미지를 채운
   레이어와 `graphic` 의 투명도에 `which an export of this layer already has` 를 붙이고, 문서 머리에도 다시 넣지 말라고 적습니다.
 - **줄마다 밀리던 줄 높이.** Figma 는 줄 높이가 22.4 인 글을 한 줄에 22px 로 그리는데, spec 은 22.4 만 적었습니다. CSS 로 쌓으면
   줄마다 0.4px 씩 아래가 밀립니다. 이제 `16/22 (Figma 22.4)` 처럼 그린 값을 앞에, Figma 의 원래 값을 괄호 안에 적습니다. 글꼴의
