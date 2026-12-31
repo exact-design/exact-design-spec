@@ -1,154 +1,362 @@
-# Figma Lossless
+# Exact Design Spec
+
+[한국어](./README.ko.md)
 
 <p align="center">
-  <strong>Figma 시안을 값 하나 잃지 않고 꺼내, 사람과 에이전트가 그대로 구현할 수 있는 문서로 만듭니다.</strong>
+  <strong>Extract the exact values of a Figma frame into a spec your coding agent can build from.</strong>
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.1-blue">
+  Claude Haiku 5.5 passed <strong>100%</strong> of the icon and box checks with it, and <strong>65&#8288;–&#8288;71%</strong> with Figma MCP.<br>
+  Opus 5.5 did better than with Figma MCP, but worse than with REST JSON.<br>
+  Median of 5 runs on each of 3 screens. <a href="#evaluation">Evaluation</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-blue">
   <img alt="license" src="https://img.shields.io/badge/License-MIT-yellow.svg">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
-  <img alt="tests" src="https://img.shields.io/badge/tests-495%20run%20%C2%B7%201%20skipped-success">
 </p>
 
-**지원:** Claude Code · Codex (플러그인 하나) · 터미널 CLI
+Exact Design Spec is a design extractor for Figma. It works as a plugin for Claude Code and Codex, and as a plain command-line tool. Python 3.9+ standard library only; no packages to install for the main path.
 
-## 무엇을 하나
+## Quickstart
 
-에이전트에게 Figma 링크를 주고 "이대로 만들어 줘"라고 하면, 시안은 자연어로 요약되는 순간 뭉개집니다. `#F7F8F9`는 "연한 회색"이 되고, 8px 간격은 "약간의 여백"이 됩니다.
-
-이 도구는 Figma REST 원본을 **버전을 고정해 통째로** 받고, 속성을 하나하나 회계 처리해(분류 못 한 값은 `accountingViolations` 로 드러납니다) 사람이 읽을 수 있는 **사양 문서**로 펴냅니다. 여기까지가 **추출 모드**이고, 기본으로 열려 있습니다. Figma 토큰 하나면 됩니다.
-
-구현이 그 사양대로 됐는지 기계로 판정하는 **검증 모드**(게이트 12개 + 세션을 붙잡는 강제 훅)도 있지만, **기본은 잠겨 있습니다.** 구현물과 dev 서버가 있고 판정을 원할 때 직접 풉니다.
-
-| | 추출 모드 (기본) | 검증 모드 (잠금) |
-|---|---|---|
-| 필요한 것 | Figma 토큰 | + 구현물, dev 서버, Playwright, 계약 파일 |
-| 명령 | `collect` · `compile` · `export-design` · `export-copy` | + `propose-*` · `vendor-assets` · 캡처 · `validate` |
-| 결과 | `evidence/` · `bundle/` · `spec.md` · `copy.json` | `gate-results.json` · `report.html` |
-| 강제 훅 | 없음 | 검증을 끝내기 전 세션 종료 차단 |
-
-**시안을 대충 참고만 하면 되는 작업이라면 이 도구는 과합니다.**
-
-## 5분 시작
-
-### 1. 설치
+**1. Install the plugin.** In Claude Code:
 
 ```bash
-git clone https://github.com/joonseong11/figma-lossless.git ~/figma-lossless
-
-# Claude Code
-claude plugin marketplace add ~/figma-lossless
-claude plugin install figma-lossless@figma-lossless-dev
-
-# Codex
-codex plugin marketplace add ~/figma-lossless
-codex plugin add figma-lossless@figma-lossless-dev
+claude plugin marketplace add exact-design/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
 ```
 
-Codex 는 플러그인 훅을 처음 한 번 세션 안에서 `/hooks` 로 신뢰해야 합니다. 추출 모드에서는 훅이 아무것도 하지 않으므로 검증 모드를 풀 때 해도 됩니다.
+In Codex:
 
 ```bash
-claude plugin list | grep figma          # 목록에 보이면 등록 완료
-cd ~/figma-lossless && git pull && claude plugin update figma-lossless    # 갱신
-claude plugin uninstall figma-lossless                                    # 제거
+codex plugin marketplace add exact-design/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
 ```
 
-Python 3.9+ 가 필요합니다. Pillow 는 처음 실행할 때 격리된 가상환경(`~/.cache/figma-lossless/`, `FIGMA_LOSSLESS_CACHE_DIR` 로 변경, `FIGMA_LOSSLESS_NO_BOOTSTRAP=1` 로 자동 생성 금지)에 자동 설치됩니다. Node.js 와 Playwright(검증할 **대상 저장소**에 설치)는 검증 모드의 캡처 단계에만 필요합니다.
+**2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
 
-### 2. Figma 토큰
-
-`~/.figma-token` 파일에 personal access token 을 넣습니다. 아래 세 형식 다 됩니다.
+**3. Ask the agent.** Paste the link to your own frame. In Claude Code:
 
 ```text
-figd_xxxxxxxxxxxx
-FIGMA_TOKEN=figd_xxxxxxxxxxxx
-export FIGMA_TOKEN=figd_xxxxxxxxxxxx
+/exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
-다른 서비스의 시크릿이 섞인 파일(예: `.env` 전체)은 오전송을 막기 위해 거부합니다. 파일·노드·이미지 조회는 Figma 플랜과 무관합니다.
-
-### 3. 추출
-
-에이전트에게 한 줄이면 됩니다.
+In Codex:
 
 ```text
-/verify-design 이 Figma 화면의 구현 사양을 뽑아줘: <Figma URL>
+$exact-design-spec:exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
 ```
 
-직접 치려면 세 명령입니다. URL 의 `node-id=22137-49538` 은 `22137:49538` 로 바꿉니다.
+The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
 
-```bash
-export PYTHONPATH=src            # 저장소에서 직접 실행할 때만
-H="python3 -m figma_lossless"
+## Evaluation
 
-$H collect --file-key <file key> --node-ids "22137:49538,22137:49564" \
-   --output evidence --include-images        # exit 0 = 빠짐없이 받았다는 증명
-$H compile --rest-input evidence --output bundle --feature-id my-feature
-                                             # 출력의 accountingViolations 가 0 이어야 값이 안 뭉개진 것.
-                                             # 0 이 아니면 exit 0 이라도 멈추고 원인을 봅니다
-$H export-design --bundle bundle --output spec.md \
-   --exclude "Status Bar,Home Indicator"     # 기기 UI 제외
-```
+Each result is for one model. The accuracy numbers are icon and box checks passed, as the median of five runs on each of three screens.
 
-`spec.md` 하나에 모든 화면의 구조·문구·치수·색·폰트가 Figma 의 부모/자식 순서 그대로 들어 있습니다. 시안에서 숨긴 레이어는 "must not render" 로 명시됩니다. 이 문서를 에이전트나 사람에게 주고 "이대로 만들어 주세요" 하면 됩니다. **나중에 검증을 돌릴 의무는 생기지 않습니다.**
+- **Haiku 5.5: more accurate than Figma MCP.** 100% on all three screens, against 65–71% with MCP. Text and pixel difference were better too.
+- **Haiku 5.5: about half the cost of REST JSON**, with 78–86% fewer input tokens. Accuracy was ahead on one screen for icons and boxes, with no clear difference otherwise. Against MCP the cost was 27–37% lower.
+- **Opus 5.5: more accurate than Figma MCP.** 72–99%, against 37–45% with MCP. Text and pixel difference were better too.
+- **Opus 5.5: less accurate than REST JSON.** 72–99%, against 98–100% with REST JSON. Text was less accurate too, and pixel difference was behind on one screen.
+- **GPT-6.3 Astra: no clear difference**, except that it was ahead of MCP on one screen for icons and boxes.
 
-다국어 문구만 뽑아 카탈로그와 대조하려면 `$H export-copy --bundle bundle --output copy.json` 을 씁니다.
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · median of 5 runs · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.en.dark.svg"><img alt="Estimated API cost of one screen. Claude Haiku 5.5 · median of 5 runs · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
+</p>
 
-종료 코드: `0` 성공 · `2` 수집 불완전(`collect`)·게이트 실패(`validate`) · `1` 입력 오류. `compile` 은 회계 위반이 있어도 `0` 으로 끝나므로 출력의 `accountingViolations` 를 봐야 합니다. 생성된 `evidence/`·`bundle/` 은 로컬 경로와 임시 URL 을 담으므로 Git 에 커밋하지 않습니다(`.gitignore` 에 있습니다).
+"100%" means that every check of the place, fill, border, corners and shadow of the icons and boxes passed. It does not mean the page is identical to the design, or that every run was perfect: 11 of the 15 Haiku runs with the spec passed every check, and the lowest got 89.7%. The cost is what Claude Code estimates at API prices.
 
-## 검증 모드 잠금 풀기
+### What it looks like
 
-구현이 시안대로 됐는지 판정하고 싶을 때만 풉니다.
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.en.dark.png"><img alt="One card of the About screen in the Figma design, made with Figma MCP, and made with Exact Design Spec at commit 45f1c51. With Figma MCP the card sits 3 px too high. With Exact Design Spec it is in place, but the picture in it is too faint." src="./docs/evaluation/img/comparison.en.light.png" width="800"></picture>
 
-```bash
-$H mode                       # 지금 모드와 출처 확인
-$H mode --set verify          # 이 디렉터리 트리에서 잠금 해제 (.figma-lossless/mode.json 생성)
-FIGMA_LOSSLESS_MODE=verify …  # 또는 이 프로세스에서만 (유효한 값이면 파일보다 우선)
-$H mode --clear               # 파일 삭제 → 다시 잠금
-```
+The same card on the About screen, made by Haiku 5.5. Below, its corner is enlarged, and the dashed line is where the design has the top edge.
 
-`$H` 는 위 5분 시작의 `python3 -m figma_lossless` 입니다. 플러그인으로 설치했다면 `python3 <플러그인 경로>/skills/verify-design/scripts/run_harness.py mode …` 이고, 에이전트에게 "검증 모드 풀어줘" 라고 해도 됩니다. 파일은 현재 디렉터리에서 위로 올라가며 가장 가까운 것을 쓰므로 프로젝트 루트에서 한 번 풀면 하위 디렉터리에도 적용됩니다. 잘못된 값은 무시하고 다음 출처로 넘어가므로(환경변수 → 파일 → 기본 잠금) 오타만으로 검증이 풀리지는 않습니다.
+- **Figma MCP:** the card sits 3 px too high, which is hard to see at normal size. The six cards on this screen are 1 to 3 px too high, and this is one of the two that are 3 px off.
+- **Exact Design Spec:** the card is in place, but the picture in it is too faint. The scores do not show this defect of the evaluated version `45f1c51`. It was [fixed afterwards](./docs/evaluation.md#versions): 0 of 60 pictures were too faint in the check.
 
-잠긴 상태에서 `validate` 나 캡처 어댑터를 실행하면 리포트·스크린샷 같은 산출물을 만들기 전에 안내와 함께 거부됩니다. 풀면 두 가지가 바뀝니다.
+Both pages are scored runs, picked by rule: the run with the median icon and box score, and the first one if several have it.
 
-- 캡처·게이트 명령이 동작합니다. 실제로 렌더된 DOM 을 계약과 대조해 **12개 항목**으로 판정하고, 실패하면 `exit 2` 라 CI 머지 게이트로 그대로 씁니다. 아무것도 재지 않은 항목은 통과가 아니라 `NOT_EVALUATED` 이고 그 자체가 결함입니다.
-- Claude Code 강제 훅이 이 디렉터리에서 살아납니다. 검증을 끝내지 않고 세션을 나가는 것을 막고, 게이트 허용치를 느슨하게 하는 편집에는 사용자 승인을 요구합니다. 정당하게 멈춰야 할 때는 `harness_hook.py pause --reason "<사유>"` 로 선언합니다. **훅을 켜는 것은 파일입니다** — 명령 앞에 붙인 환경변수는 그 프로세스만 풀고, 훅은 Claude Code 를 띄운 환경만 봅니다. Codex 도 같은 훅을 실행합니다. 설치 후 Codex 세션에서 `/hooks` 를 한 번 실행해 플러그인 훅을 신뢰해야 켜집니다.
+### By model
 
-에이전트에게는 이렇게 말합니다.
+Icon and box checks passed (%), for the Shop / About / Pricing screens:
 
-```text
-/verify-design 이 Figma 화면을 우리 구현과 대조 검증해줘: <Figma URL>
-구현: <리포/브랜치>, dev 서버: <실행 명령>, 화면별 경로: /account?locale=ko|en
-```
+| Model | Figma MCP | REST JSON | Exact Design Spec |
+|---|---:|---:|---:|
+| Haiku 5.5 | 64.8 / 70.8 / 71.1 | 100 / 100 / 97.9 | 100 / 100 / 100 |
+| Opus 5.5 | 37.2 / 44.6 / 43.3 | 100 / 98.5 / 97.9 | 71.7 / 84.6 / 99.0 |
+| GPT-6.3 Astra | 98.6 / 100 / 97.9 | 100 / 100 / 100 | 100 / 100 / 100 |
 
-절차·게이트 12개·설정·승인 편차·훅 동작·설계 근거는 **[검증 모드 문서](./docs/verification.md)** 에 있습니다.
+What that means under the rule we fixed before the runs, for all three measures:
 
-## 알려진 한계
+| Model | Compared with | Icons and boxes | Text | Pixel difference |
+|---|---|---|---|---|
+| Haiku 5.5 | Figma MCP | **More accurate** | **More accurate** | **More accurate** |
+| Opus 5.5 | Figma MCP | **More accurate** | **More accurate** | **More accurate** |
+| GPT-6.3 Astra | Figma MCP | Ahead on one screen only | No clear difference | No clear difference |
+| Haiku 5.5 | REST JSON | Ahead on one screen only | No clear difference | No clear difference |
+| Opus 5.5 | REST JSON | **Less accurate** | **Less accurate** | Behind on one screen only |
+| GPT-6.3 Astra | REST JSON | No clear difference | No clear difference | No clear difference |
 
-- **"진짜 API 에 연결됐다"는 증명이 아닙니다.** 데이터 자리 검사는 시안 예시 값을 베끼지 않았는지까지만 봅니다.
-- **로케일마다 형식이 바뀌는 데이터**(`1` / `1개`)는 고정 문구로 잘못 판정될 수 있어 사람이 계약에 직접 넣어야 합니다.
-- **동작은 사람이 쓴 E2E 가 검증합니다.** `flow` 게이트는 그 결과가 계약과 같은 것을 검사했는지만 확인합니다.
-- **시안에 없는 것은 추출할 수 없습니다.** 안 그린 상태, 반응형 의도, 로케일 규칙은 PRD 로 사람이 계약화합니다.
-- **픽셀 비교는 보조입니다.** 렌더러마다 글리프 배치가 달라 허용치 기반이고, 구조화된 값 비교가 주력입니다.
+"No clear difference" does not mean equal.
 
-## 문서
+### How we measured
 
-| 문서 | 언제 읽나 |
+| Part | What we did |
 |---|---|
-| [검증 모드](./docs/verification.md) | 게이트·절차·설정·훅·설계 근거 전부 |
-| [스킬 사용법](./skills/verify-design/SKILL.md) | 에이전트가 이 도구를 어떤 순서로 쓰는지 |
-| [아키텍처](./docs/architecture.md) | 수집·컴파일·판정이 어떻게 나뉘어 있는지 |
-| [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |
-| [예제 계약](./examples/sign-in/) | 계약 파일 4종의 실제 모양 |
-| [변경 이력](./CHANGELOG.md) | 릴리스마다 무엇이 바뀌었는지 |
+| Task | Add one screen to a new React project. One answer, without seeing the result |
+| Screens | Three frames of Figma's Simple Design System that were not used to develop the plugin: Shop and Pricing (1200 px wide), About (375 px) |
+| Design data | One saved `get_design_context` response from Figma MCP, or JSON in the REST API's format exported from Figma's editor, or `spec.md`. Each came with its image files. The prompt, picture and fonts were the same |
+| Runs | 5 for each model, screen and input: 135 in all. None failed |
+| Scoring | By a program that compares the page with Figma's own render. No model judges anything |
+| "More accurate" | Ahead by at least 2 points (0.5 for pixels) on two of three screens, and behind on none |
 
-## 테스트
+Good to know before you rely on it:
+
+- All three screens come from one design system. Other designs may give other results.
+- An agent that calls MCP several times while it works was not tested.
+- One small shift makes everything below it count as wrong, so the gap to MCP looks larger in the scores than on the screen.
+- In most runs with the spec or REST JSON, Haiku placed elements by fixed coordinates. That matches the picture, but is harder to maintain. We did not measure maintainability or other screen widths.
+- The scores belong to commit `45f1c51`. Two defects were fixed after that, and the [check of the fix](./docs/evaluation.md#versions) is not a new score.
+
+[Full method, every result and the data of each run](./docs/evaluation.md)
+
+<sub>Screens: [Simple Design System](https://www.figma.com/community/file/1380235722331273046) by Figma, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The comparison picture shows crops of the design and of pages generated from it.</sub>
+
+## About the name
+
+Formerly `figma-lossless`. 1.0 renamed everything and retired the enforcement hooks. Coming from 0.7.1? The [changelog](./CHANGELOG.md) has the commands to switch.
+
+"Figma" appears here only to say what the tool reads. This project is not made by or affiliated with Figma, Inc.
+
+## Why
+
+Hand an agent a Figma link and say "build this", and the design gets paraphrased: `#F7F8F9` becomes "light grey", an 8px gap becomes "some spacing". This tool reads the Figma REST data for the frames you name, pinned to one file version, and writes a short document with the exact values: one line per layer. A value it cannot express gets a `⚠` with what Figma sent, so a diamond gradient, which CSS does not have, is never mistaken for no gradient.
+
+## What a spec looks like
+
+Part of the tool's own output for a small made-up screen:
+
+```markdown
+## Before you start
+
+- Graphics to export from Figma (3): `5:01` Mail, `5:11` Mail, `5:21` Mail. A `graphic` line gives place, size and colors, never the shape: export the node it names. The file already has its colors, opacity, effects and rotation.
+- Layers filled with an image (1): `1:7`. The image is not in this spec; `imageRef` on the line is Figma's id for it. A picture exported from the layer already has the opacity, radius, shadows and rotation on its line, and the layers inside it: do not add those again. The original image has none of them.
+- Fonts: Rubik 500, 600, 700.
+
+## Layers
+
+- frame "Create account" 393×852 at (0, 0): background #FFFFFF
+  - frame "Form" 353×200 at (20, 60): column; gap 24; padding 4 0 0 0; width hug; height hug
+    - text "Create account" 250×44 at (20, 64): Rubik 600 36/44; tracking -0.36; #404040
+    - text "First line\nsecond\u00a0line" 120×24 at (20, 132): Rubik 500 16/24; #404040
+    - text "Questions? Contact support" 120×24 at (20, 180): Rubik 500 16/24; #404040
+      - "Contact support" → weight 700; #7797F0
+  - rectangle "Card" 160×80 at (20, 280): background top linear-gradient(153.43deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%), below #FF8383; border-bottom 2 solid rgba(0, 0, 0, 0.1) outside; radius 12 12 0 0; filter blur(4px) (Figma blur 8); shadow 0 4 12 rgba(0, 0, 0, 0.25)
+  - rectangle "Photo" 80×80 at (200, 280): image fill cover (imageRef 0a1b2c); radius 40; opacity 0.8, which an export of this layer already has; `1:7`
+  - frame "Row" 353×48 at (20, 400): row; gap 12; align center; padding 12 16; width fill; height hug; background #FFFFFF; border 1 solid #E6E6E6 inside, takes no room; radius 8
+    - graphic "Mail" 16×16 at (36, 416): stroke #808080 1.5; export `5:01`
+    - text "Email" 120×24 at (64, 412): Rubik 500 16/24; #404040
+  - same as above at (20, 460); texts: "Phone"; ids: `5:11`
+  - same as above at (20, 520); texts: "Password"; ids: `5:21`
+```
+
+Positions are measured from the screen's corner, sizes are CSS px, and text is quoted exactly. The top of every spec explains the words it uses. [More on reading one](#reading-a-spec).
+
+## Terminal
+
+Install once from git (there is no PyPI or npm package):
+
+```bash
+pipx install git+https://github.com/exact-design/exact-design-spec
+```
+
+`uv tool install` takes the same address. Then three commands. Both values come from the frame's URL: the file key is the part after `/design/`, and `node-id=12-34` becomes `12:34`. Separate several frames with commas.
+
+```bash
+FILE_KEY="AbC123"
+NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
+
+exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+```
+
+Keep the `&&`. Without it, a failed `collect` is followed by a spec made from whatever an earlier run left behind. Give each Figma file its own directory for the same reason.
+
+If only rendered images failed, `collect` still exits `2` and prints `"complete": true` with `"imagesComplete": false`. The spec does not use those images, so run the other two commands anyway. Run `collect` again later if you want the pictures.
+
+To run all this without installing anything, put `uvx --from git+https://github.com/exact-design/exact-design-spec` in front of every `exact-design-spec`, in the examples below as well:
+
+```bash
+FILE_KEY="AbC123"
+NODE_IDS="12:34,12:56"
+OUT="figma-spec/$FILE_KEY"
+
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec collect --file-key "$FILE_KEY" --node-ids "$NODE_IDS" --output "$OUT/evidence" --include-images &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec compile --rest-input "$OUT/evidence" --output "$OUT/bundle" --feature-id my-feature &&
+uvx --from git+https://github.com/exact-design/exact-design-spec exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md"
+```
+
+Leave out layers nobody should build, with everything inside them:
+
+```bash
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --exclude "Status Bar,Home Indicator"
+```
+
+Export some of the screens. The spec says how many of the bundle's screens it covers:
+
+```bash
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/home.md" --screens "12:34"
+```
+
+Get the content as JSON, with hidden layers and every compiled value. Or keep Markdown and end every line with its Figma node id, or print every property Figma returned under each line, for debugging:
+
+```bash
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.json" --format json
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --node-ids
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/debug.md" --all-properties
+```
+
+Download the icons and illustrations the spec names, as SVG and at the version it was made from. Files already there at that version are not asked for again. For a photo, add `--format png`:
+
+```bash
+exact-design-spec collect-graphics --bundle "$OUT/bundle" --node-ids "5:01,I12:40;3:4" --output "$OUT/graphics"
+```
+
+Export only the copy, as JSON or CSV, to compare with a message catalog:
+
+```bash
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json"
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.csv" --format csv
+```
+
+From a source checkout, without installing:
+
+```bash
+PYTHONPATH=src python3 -m exact_design_spec --help
+```
+
+### The token
+
+`collect` reads `~/.figma-token`, the file you name with `--token-file`, or the `FIGMA_TOKEN` environment variable, and sends the token only to `api.figma.com`. In a shared `.env`, it uses the `FIGMA_TOKEN` or `FIGMA_..._TOKEN` line and ignores the rest. If the file has other assignments and no such line, it is refused, so that another service's secret is never sent to Figma. Error messages never quote the file, and a response that contains the token is not written to disk.
+
+### Figma's request limits
+
+Figma limits how often the endpoints that return a design may be called. The limit follows the plan of the file, and files on the free plan get a small number per month, so `collect` asks as rarely as it can:
+
+| Limited request | Per run |
+|---|---|
+| the frames, all together | 1 |
+| rendered PNGs, with `--include-images` | 1 |
+| the file version, if the token lacks `file_metadata:read` | 1 |
+| graphics, with `collect-graphics` | 1 |
+
+A very long list of frames takes more. So does a list that is too large for one answer: if Figma refuses it for its size or does not answer in time, `collect` asks for each half instead. Frames and images already collected at the current file version are not requested again, also when a run in between asked for other frames, and a run that was interrupted continues where it stopped. Name all the frames you need in one `--node-ids` list; one command per frame costs one run each.
+
+When the limit is reached, `collect` stops and says when Figma allows the next request, which can be days away. What was collected is kept. Run the same command again after that time and it asks only for the rest. Trying sooner does not help. A wait of up to 60 seconds is sat out; `--max-wait` changes that number. All waits of one run together never pass 5 minutes, so a value above 300 changes nothing: the run stops, says so, and continues when you run the command again. Figma can change its limits at any time: see [its rate limit page](https://developers.figma.com/docs/rest-api/rate-limits/).
+
+## What you get
+
+| File | What it is |
+|---|---|
+| `evidence/` | What the Figma REST API returned, one file per frame with a SHA-256 hash, pinned to one file version, plus rendered PNGs (header checked, not decoded). Records what was asked for and what arrived. |
+| `bundle/` | The compiled Design IR and per-property accounting. Machine-shaped; input to the exports. |
+| `spec.md` | The document to build from: one line per visible layer, in Figma's order, with its exact text, size, position, layout, colors, type and effects. Lists up front what it does not hold: graphics to export, images, values it could not express. |
+| `copy.json` | Every string exactly as Figma stores it, spaces and line breaks included, with its node id, its screen and `visible`. Text on hidden layers is included with `visible: false`. |
+
+`evidence/` and `bundle/` contain local paths and short-lived asset URLs, so `collect` and `compile` write a `.gitignore` containing `*` into them. They never change an existing `.gitignore`, and never write one at the root of a git repository. If that leaves the output unignored, they warn on stderr.
+
+## Exit codes
+
+| Command | `0` | `2` | `1` |
+|---|---|---|---|
+| `collect` | everything expected was collected at the pinned version | incomplete: a node or image failed, Figma's request limit was reached, or a response reported another file version than the pinned one | bad input, no usable token, Figma refused the file, or its limit stopped the run before it wrote anything (earlier evidence is unchanged) |
+| `collect-graphics` | every file is there | a graphic failed, or Figma's request limit was reached; what arrived is kept | bad input, no usable token, or a bundle that was not compiled from REST evidence |
+| `compile` | compiled; missing screens are on stderr, and `accountingViolations` in the output counts properties this version does not know | | bad input, or evidence from another file version than its manifest says |
+| `export-design` | spec written | refused: a requested screen was never collected, the bundle has no screens, or the collection is not marked complete (not checked with `--screens`) | bad input |
+| `export-copy` | written | refused: for the same reasons | bad input |
+
+A usage error, such as a misspelled option or a missing argument, exits `2` for every command and prints a line starting with `usage:`.
+
+`compile` exits `0` even with screens missing. The exports are what refuse. To export anyway, with the missing screens named in the spec or, for copy, on stderr and in the printed summary:
+
+```bash
+exact-design-spec export-design --bundle "$OUT/bundle" --output "$OUT/spec.md" --allow-incomplete
+exact-design-spec export-copy --bundle "$OUT/bundle" --output "$OUT/copy.json" --allow-incomplete
+```
+
+A property this version does not know, or cannot express, does not stop the export. It is marked in the spec. Unknown properties are counted on stderr; the number of layers with a value it cannot express is `layersNotFullyExpressed` in the JSON on stdout.
+
+## Reading a spec
+
+**Before you start** lists what is not in the layer lines:
+
+- **Graphics to export.** Icons, logos and illustrations are one `graphic` line each: place, size, colors, and the node id after `export`. The shape is not in the spec. `collect-graphics` downloads all of them as SVG in one request (a list of hundreds takes a few). You can also export them in Figma: select the layer, then *Export* in the right panel.
+- **Layers filled with an image.** The line says how the image fills the box and gives Figma's `imageRef`. The image itself is not downloaded. A PNG exported from the layer already has the layer's opacity, so the line says not to add it again; the original image does not have it. For a vector that is not a box, the line also has its `outline` as an SVG path; for a slice or a ring, its angles and hole.
+- **⚠ Properties unknown to this version.** Figma returned something this version has never heard of. The raw JSON is on the layer, cut at 200 characters. It may or may not change the picture.
+- **⚠ Layers with a value this version cannot express**, such as a mask or the blend mode of a single fill. The layer says `⚠ not expressed:` with Figma's value. Decide what to do about each one; the spec is not complete without them.
+- **⚠ Text that could not be read.** Figma returned a text layer without its characters, so ask for that copy.
+- **Variables.** The values are exact; only the names are missing. A table at the end lists each variable's id, value and use.
+
+If screens are missing, or you exported only some of them with `--screens`, this part says so and names every screen that has a problem, including the ones you left out.
+
+**Layers** is the screen. `same as above` repeats the layer before it, with new positions and, where they differ, new texts. Hidden layers are named at their parent as `hidden, not drawn` and must not be built; the JSON export has their details.
+
+`16/22 (Figma 22.4)` is a font size and a line height. Figma's own value is 22.4, but it draws each line of that text 22 px high: a box with four lines is 88 px high, not 89.6. Use 22: in CSS, 22.4 would push everything below down by 0.4 px per line. The spec says this only where the height of the text box proves it.
+
+### Variable names
+
+Figma's REST API gives the id of a variable but not its name, unless the file is on an Enterprise plan. If you know the names, put them in a JSON file and pass it to `compile` with `--variable-defs`. Each name must be listed under its id, as in the table at the end of the spec:
+
+```json
+{"VariableID:12:34": {"name": "primary/500"}}
+```
+
+The spec then says `#FF8383 (primary/500)`. A list of names and values without ids, which is what Figma's MCP tool `get_variable_defs` returns, cannot be matched to layers.
+
+## Known limits
+
+- The extract path is only as complete as the Figma data: states nobody drew, responsive intent and locale rules are not in the file. Settle them with a PRD or a person.
+- Some values are marked `⚠ not expressed` rather than solved: masks, the blend mode of a single fill, and gradients CSS cannot paint exactly.
+- The shapes of graphics and the bytes of image fills are not in the spec; it says which nodes to get. An image that fills a layer with other layers in it can only be rendered together with them, so ask for the original.
+- A line height with a fraction is turned into the whole number Figma draws only where the height of the text box leaves no other answer. Where that height is fixed, or has a part of paragraph spacing or of a second line height in it, the spec keeps Figma's own value, such as 22.4.
+- The color of an underline is not in Figma's REST data. The spec says so where it matters.
+- Rendered PNGs get a header check (signature, IHDR chunk, dimensions). Their pixels are not decoded.
+- The MCP fallback (`compile --input`) extracts a narrower style contract, has trimmed rather than verbatim copy, and has no collection-completeness proof.
+- Verify mode (below): a passing "real data in the slot" check is not proof of a real API connection; locale-dependent formats (`1` / `1 item`) can be misjudged as fixed copy; behavior is only checked as far as a human-written E2E test goes; pixel comparison is tolerance-based and secondary.
+
+## Verify mode (experimental)
+
+The tool also has a locked, experimental verify mode: Playwright capture of an implementation plus 12 gates that compare it to the compiled contract. It is off by default, is not part of the supported product, and may change. The Claude Code and Codex hooks that used to hold a session until verification finished were retired in 1.0: they added friction and setup steps without a demonstrated benefit for this tool. They remain at tag `v0.7.1`. See [docs/verification.md](./docs/verification.md) for how to unlock it (needs the `verify` extra for Pillow).
+
+## Docs
+
+| Doc | When to read |
+|---|---|
+| [Skill](./skills/exact-design-spec/SKILL.md) | The steps an agent follows |
+| [Evaluation](./docs/evaluation.md) | How accuracy and cost were measured, full results, per-run data |
+| [Supplementary measures](./docs/evaluation/details.md) | Shifts, tolerances, CSS values and what the spec leaves out |
+| [Architecture](./docs/architecture.md) | How collection, compilation and export are split |
+| [Verify mode](./docs/verification.md) | The experimental gates and their setup |
+| [Gate design rationale](./docs/gate-design-rationale.md) | Why the gates judge the way they do |
+| [Example contracts](./examples/sign-in/) | What the four verify-mode contract files look like |
+| [Security](./SECURITY.md) | What evidence contains and how to handle it |
+| [Changelog](./CHANGELOG.md) | What changed in each release |
+
+## Development
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
+bash scripts/check-version.sh
 ```
 
-## 라이선스
+## License
 
 [MIT](./LICENSE)
+
+Made by [Junseong Jeon](https://jujeon42.github.io)

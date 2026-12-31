@@ -16,15 +16,15 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from figma_lossless import compiler as compiler_module
-from figma_lossless.cli import main
-from figma_lossless.data_contract import (
+from exact_design_spec import compiler as compiler_module
+from exact_design_spec.cli import main
+from exact_design_spec.data_contract import (
     DataContractError,
     validate_data_contract_semantics,
 )
-from figma_lossless.util import read_json, write_json
+from exact_design_spec.util import read_json, write_json
 
-from test_canonical import frame_node, text_node, write_rest_input
+from figma_fixture import frame_node, text_node, write_rest_input
 
 
 FEATURE_ID = "data-contract-compile"

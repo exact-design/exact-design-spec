@@ -22,15 +22,15 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.compiler import (
+from exact_design_spec.compiler import (
     CanonicalMapper,
     build_accounting_summary,
 )
-from figma_lossless.report import render_report
-from figma_lossless.util import write_json
-from figma_lossless.validators import GateValidator, ValidateOptions
+from exact_design_spec.report import render_report
+from exact_design_spec.util import write_json
+from exact_design_spec.validators import GateValidator, ValidateOptions
 
-from test_canonical import box, frame_node, write_rest_input
+from figma_fixture import box, frame_node, write_rest_input
 
 
 IMAGE_NODE_ID = "1:2"
@@ -135,7 +135,7 @@ class ReportSurfacesTheGapTest(unittest.TestCase):
 
     def test_unverified_image_fill_is_a_visible_warning_in_the_html(self) -> None:
         rest_input = write_rest_input(self.root, {SCREEN_ID: screen_with_image_fill()})
-        from figma_lossless.compiler import CompileOptions, DesignCompiler
+        from exact_design_spec.compiler import CompileOptions, DesignCompiler
 
         DesignCompiler(
             CompileOptions(

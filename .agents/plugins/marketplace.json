@@ -1,11 +1,11 @@
 {
-  "name": "figma-lossless-dev",
+  "name": "exact-design-spec",
   "interface": {
-    "displayName": "Figma Lossless"
+    "displayName": "Exact Design Spec"
   },
   "plugins": [
     {
-      "name": "figma-lossless",
+      "name": "exact-design-spec",
       "source": {
         "source": "local",
         "path": "./"

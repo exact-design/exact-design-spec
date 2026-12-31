@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.report import render_report
-from figma_lossless.util import write_json
-from figma_lossless.validators import GateValidator, ValidateOptions
+from exact_design_spec.report import render_report
+from exact_design_spec.util import write_json
+from exact_design_spec.validators import GateValidator, ValidateOptions
 
 from canonical_bundle import attach_accounting, clean_accounting
 

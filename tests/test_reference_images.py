@@ -2,20 +2,22 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from figma_lossless.collector import (
+from exact_design_spec.collector import (
     MAX_IMAGE_BYTES,
     CollectOptions,
     FigmaCollector,
     HTTPResponse,
 )
-from figma_lossless.compiler import CompileOptions, DesignCompiler
-from figma_lossless.util import read_json, safe_slug, sha256_file, write_json
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.util import read_json, safe_slug, sha256_file, write_json
 
 
 # 1x1 white PNG — the smallest valid rendered-image payload.
@@ -24,6 +26,28 @@ PNG_BASE64 = (
     "IQAAAABJRU5ErkJggg=="
 )
 PNG_BYTES = base64.b64decode(PNG_BASE64)
+
+
+def png_header(
+    width: int = 1, height: int = 1, *, length: int = 13, kind: bytes = b"IHDR"
+) -> bytes:
+    """A signature and one chunk, as far as the header check reads."""
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I4sII", length, kind, width, height)
+        + bytes(9)
+    )
+
+
+BROKEN_PNG_HEADERS = {
+    "no signature": b"not a png" + bytes(40),
+    "truncated": png_header()[:-1],
+    "IHDR length": png_header(length=12),
+    "chunk type": png_header(kind=b"IDAT"),
+    "zero width": png_header(width=0),
+    "zero height": png_header(height=0),
+}
 
 
 class FakeTransport:
@@ -44,9 +68,16 @@ def file_body(version: str, name: str = "Demo File") -> bytes:
     return json.dumps({"version": version, "name": name}).encode("utf-8")
 
 
-def node_body(node_id: str) -> bytes:
+def node_body(node_ids: str) -> bytes:
+    """What Figma answers for the comma-separated `ids` of a nodes request."""
+
     return json.dumps(
-        {"nodes": {node_id: {"document": {"id": node_id, "type": "FRAME"}}}}
+        {
+            "nodes": {
+                node_id: {"document": {"id": node_id, "type": "FRAME"}}
+                for node_id in node_ids.split(",")
+            }
+        }
     ).encode("utf-8")
 
 
@@ -104,7 +135,7 @@ class CollectorImagesTest(unittest.TestCase):
             if parsed.path.endswith("/nodes"):
                 params = parse_qs(parsed.query)
                 return HTTPResponse(200, {}, node_body(params["ids"][0]))
-            self.assertEqual(parsed.path, "/v1/files/ABC123")
+            self.assertIn(parsed.path, ("/v1/files/ABC123/meta", "/v1/files/ABC123"))
             return HTTPResponse(200, {}, file_body(version="42"))
 
         transport = FakeTransport(handler)
@@ -186,9 +217,49 @@ class CollectorImagesTest(unittest.TestCase):
 
         self.assertTrue(manifest["complete"])
         self.assertFalse(manifest["imagesComplete"])
-        self.assertIn("not a valid PNG", manifest["imageFailures"][0]["reason"])
+        self.assertIn("PNG header check failed", manifest["imageFailures"][0]["reason"])
         self.assertNotIn("image", manifest["perNode"]["1:1"])
         self.assertFalse((self.output / "rest" / "images" / "1-1.png").exists())
+
+    def _collect_with(self, body: dict[str, Any], image: bytes = PNG_BYTES) -> dict[str, Any]:
+        """Collect 1:1 afresh, with `body` as the images mapping response."""
+
+        shutil.rmtree(self.output, ignore_errors=True)
+
+        def handler(url: str) -> HTTPResponse:
+            parsed = urlsplit(url)
+            if parsed.path.startswith("/v1/images/"):
+                return HTTPResponse(200, {}, json.dumps(body).encode("utf-8"))
+            if parsed.path.endswith("/nodes"):
+                params = parse_qs(parsed.query)
+                return HTTPResponse(200, {}, node_body(params["ids"][0]))
+            return HTTPResponse(200, {}, file_body(version="3"))
+
+        return FigmaCollector(
+            self._options(
+                FakeTransport(handler), ["1:1"],
+                image_transport=FakeTransport(lambda url: HTTPResponse(200, {}, image)),
+            )
+        ).collect()
+
+    def test_a_broken_png_header_is_rejected(self) -> None:
+        for label, header in BROKEN_PNG_HEADERS.items():
+            with self.subTest(label):
+                manifest = self._collect_with(
+                    {"images": {"1:1": "https://cdn.example.com/a"}}, header
+                )
+                self.assertFalse(manifest["imagesComplete"])
+                self.assertIn(
+                    "PNG header check failed", manifest["imageFailures"][0]["reason"]
+                )
+
+    def test_images_response_version_is_compared_only_when_present(self) -> None:
+        images = {"images": {"1:1": "https://cdn.example.com/a"}}
+        self.assertTrue(self._collect_with(images)["imagesComplete"])
+        self.assertTrue(self._collect_with({**images, "version": "3"})["imagesComplete"])
+        manifest = self._collect_with({**images, "version": "4"})
+        self.assertFalse(manifest["imagesComplete"])
+        self.assertIn("images response version 4", manifest["imageFailures"][0]["reason"])
 
     # ---- (d) oversize ----------------------------------------------------
 
@@ -313,7 +384,7 @@ def write_rest_input(
 
     Mirrors the collector's own on-disk layout (`rest/nodes`, optionally
     `rest/images`, `rest/collection-manifest.json`) so the compiler is
-    exercised against exactly the shape `figma-lossless collect` produces.
+    exercised against exactly the shape `exact-design-spec collect` produces.
     """
 
     directory = root / "rest-input"
@@ -471,6 +542,24 @@ class CompilerReferenceImageTest(unittest.TestCase):
         self.assertEqual(
             accounting["restCollection"]["missingImageNodeIds"], ["1:1"]
         )
+
+    def test_a_recorded_image_with_a_broken_header_is_not_wired(self) -> None:
+        for label, header in BROKEN_PNG_HEADERS.items():
+            with self.subTest(label):
+                rest_input = write_rest_input(
+                    self.root,
+                    {"1:1": frame_node("1:1", name="Screen One")},
+                    images={"1:1": header},
+                )
+                manifest = self._compile(rest_input)
+                screen = read_json(
+                    self.bundle / manifest["screens"][0]["compiledPath"]
+                )
+                self.assertIsNone(screen["referenceScreenshot"])
+                self.assertEqual(
+                    screen["canonicalImageEvidence"]["reason"],
+                    "PNG header check failed",
+                )
 
     def test_missing_image_file_on_disk_is_not_wired_and_is_recorded(self) -> None:
         rest_input = write_rest_input(

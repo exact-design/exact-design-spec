@@ -1,14 +1,14 @@
 {
-  "name": "figma-lossless-dev",
-  "description": "Development marketplace for the Figma Lossless",
+  "name": "exact-design-spec",
+  "description": "Marketplace for Exact Design Spec for Figma",
   "owner": {
-    "name": "joonseong11"
+    "name": "Junseong Jeon"
   },
   "plugins": [
     {
-      "name": "figma-lossless",
-      "description": "Collect Figma REST evidence losslessly, compile it into a verifiable design contract, and gate UI implementations against that contract.",
-      "version": "0.7.1",
+      "name": "exact-design-spec",
+      "description": "Extract an implementation spec from a Figma frame: spec.md with one line per layer, and copy.json with the exact text, from a file version it pins. Values it cannot express and graphics to export are marked in the spec.",
+      "version": "1.0.0",
       "source": "./"
     }
   ]

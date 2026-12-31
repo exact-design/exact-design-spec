@@ -6,10 +6,13 @@ build from it, which left the harness with no answer for the most ordinary
 thing anyone wants from a Figma file -- a spec to give an implementer.
 
 `export-design` writes that spec, and these tests hold it to being a spec
-rather than a dump: the tree is nested the way the design is, each string sits
-on the node that shows it, a layer hidden in Figma is stated as "must not
-render" instead of quietly disappearing, and everything the document leaves out
-for readability is named in the document itself.
+rather than a dump: the tree is nested the way the design is, each string is the
+label of the layer that shows it, a layer hidden in Figma is named as not drawn
+instead of quietly disappearing, and everything the document leaves out for
+readability is named in the document itself.
+
+The bundle here has only compiled styles, like one from an older version or an
+MCP capture; `test_spec_lines` covers the Figma properties newer ones carry.
 """
 
 from __future__ import annotations
@@ -20,8 +23,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.design_export import export_design
-from figma_lossless.util import write_json
+from exact_design_spec.design_export import export_design
+from exact_design_spec.util import write_json
 
 
 FEATURE_ID = "design-export"
@@ -96,7 +99,11 @@ class DesignExportTest(unittest.TestCase):
                     "x": 0, "y": 0, "width": 375, "height": 812,
                 }, style={"backgroundColor": "#FFFFFF"}),
                 element(CHROME_ID, "Status Bar", parent=ROOT_ID),
-                element(CHROME_TEXT_ID, "Value", parent=CHROME_ID, kind="TEXT"),
+                element(
+                    CHROME_TEXT_ID, "Value", parent=CHROME_ID, kind="TEXT",
+                    rect={"x": 4, "y": 2, "width": 6, "height": 8},
+                    style={"color": "#111111", "fontSize": 14},
+                ),
                 element(
                     LABEL_ID,
                     "Label",
@@ -144,62 +151,64 @@ class DesignExportTest(unittest.TestCase):
         export_design(self.bundle, path, format="json", **kwargs)
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def test_copy_sits_on_the_node_that_shows_it(self) -> None:
-        lines = self._markdown().splitlines()
-        label = next(index for index, line in enumerate(lines) if LABEL_ID in line)
-        self.assertIn('text: "이름"', lines[label + 1])
+    def _line(self, document: str, part: str) -> str:
+        return next(line for line in document.splitlines() if part in line)
+
+    def test_the_text_is_the_label_of_its_line(self) -> None:
+        line = self._line(self._markdown(), "이름")
+        self.assertEqual(
+            line.strip(),
+            '- text "이름" 100×20 at (16, 60): 14; #111111 (color/text-primary); sizing not recorded',
+        )
 
     def test_the_tree_is_nested_the_way_the_design_is(self) -> None:
-        lines = [
-            line
-            for line in self._markdown().splitlines()
-            if line.lstrip().startswith("- **")
-        ]
-        indent = {
-            node: len(line) - len(line.lstrip())
-            for node, line in (
-                (node, next(item for item in lines if node in item))
-                for node in (ROOT_ID, CHROME_ID, CHROME_TEXT_ID)
+        document = self._markdown()
+        indent = [
+            len(line) - len(line.lstrip())
+            for line in (
+                self._line(document, part)
+                for part in ('- frame "Container"', '- frame "Status Bar"', '- text "9:41"')
             )
-        }
-        self.assertLess(indent[ROOT_ID], indent[CHROME_ID])
-        self.assertLess(indent[CHROME_ID], indent[CHROME_TEXT_ID])
+        ]
+        self.assertEqual(indent, [0, 2, 4])
 
     def test_a_hidden_layer_is_stated_rather_than_dropped(self) -> None:
         """Dropping it would turn a requirement into an absence."""
 
-        line = next(
-            item
-            for item in self._markdown().splitlines()
-            if HIDDEN_ID in item
-        )
-        self.assertIn("must not render", line)
+        self.assertIn('  - hidden, not drawn: "Legacy banner"', self._markdown())
 
-    def test_geometry_and_tokens_are_carried(self) -> None:
-        document = self._markdown()
-        self.assertIn("100×20 at (16, 60)", document)
-        self.assertIn("(design token: color/text-primary)", document)
+    def test_a_single_screen_is_the_title(self) -> None:
+        lines = self._markdown().splitlines()
+        self.assertEqual(lines[0], "# Profile — 375 × 812")
+        self.assertIn(f"node `{SCREEN_ID}`", lines[2])
 
     def test_noise_is_omitted_and_the_omission_is_stated(self) -> None:
         document = self._markdown()
-        self.assertNotIn("paddingTop", document)
-        self.assertNotIn("boxShadow", document)
-        self.assertIn("Omitted for readability", document)
+        self.assertNotIn("padding 0", document)
+        self.assertNotIn("shadow", document)
+        self.assertIn("Not printed, because it is the default", document)
 
     def test_all_properties_keeps_everything(self) -> None:
         document = self._markdown(all_properties=True)
-        self.assertIn("paddingTop: 0", document)
-        self.assertIn("boxShadow: []", document)
-        self.assertNotIn("Omitted for readability", document)
+        self.assertIn("    - paddingTop: 0\n", document)
+        self.assertIn("    - boxShadow: []\n", document)
+        self.assertIn('- frame "Legacy banner" 10×10 at (0, 0): hidden, not drawn', document)
+
+    def test_node_ids_are_on_every_line_on_request(self) -> None:
+        ids = (ROOT_ID, CHROME_ID, CHROME_TEXT_ID, LABEL_ID)
+        plain, full = self._markdown(), self._markdown(node_ids=True)
+        for node_id in ids:
+            self.assertNotIn(f"`{node_id}`", plain)
+            self.assertIn(f"`{node_id}`", full)
 
     def test_excluding_a_subtree_removes_it_and_says_so(self) -> None:
-        document = self._markdown(exclude_names=["Status Bar"])
-        self.assertNotIn(CHROME_ID, document)
-        self.assertNotIn(CHROME_TEXT_ID, document)
+        document = self._markdown(exclude_names=["Status Bar"], node_ids=True)
+        self.assertNotIn(f"`{CHROME_ID}`", document)
+        self.assertNotIn(f"`{CHROME_TEXT_ID}`", document)
         self.assertNotIn('"9:41"', document)
         self.assertIn("Excluded from this spec: `Status Bar`", document)
         # The rest of the screen is untouched.
-        self.assertIn(LABEL_ID, document)
+        self.assertIn(f"`{LABEL_ID}`", document)
 
     def test_the_json_export_omits_nothing(self) -> None:
         """The readable document trades completeness for legibility; this does not."""

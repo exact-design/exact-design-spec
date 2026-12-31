@@ -10,15 +10,19 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from figma_lossless.assets import vendor_assets
-from figma_lossless.compiler import CompileOptions, DesignCompiler
-from figma_lossless.report import render_report
-from figma_lossless.util import read_json, resolve_within, write_json
-from figma_lossless.validators import (
+from exact_design_spec import __version__
+from exact_design_spec.assets import _download_asset, vendor_assets
+from exact_design_spec.compiler import CompileOptions, DesignCompiler
+from exact_design_spec.design_export import export_design
+from exact_design_spec.report import render_report
+from exact_design_spec.util import read_json, resolve_within, write_json
+from exact_design_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,
 )
+
+from test_reference_images import BROKEN_PNG_HEADERS
 
 
 def response(*content: dict) -> dict:
@@ -100,6 +104,19 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(element["style"]["fontWeight"], 700)
         self.assertTrue((self.bundle / screen["referenceScreenshot"]).exists())
 
+    def test_a_spec_can_be_written_from_an_mcp_capture(self) -> None:
+        self._compile()
+        output = self.root / "spec.md"
+        export_design(self.bundle, output)
+        spec = output.read_text(encoding="utf-8")
+        self.assertIn("⚠ This screen has no REST evidence", spec)
+        self.assertIn(
+            '- text "Exact copy" 60×24 at (10, 20): Pretendard 700 16/24; #112233; sizing not recorded\n', spec
+        )
+        self.assertIn(
+            '- frame "Email input" 80×30 at (10, 50): placeholder "Email address"\n', spec
+        )
+
     def test_reference_snapshot_passes_all_gates(self) -> None:
         self._compile()
         actual = self.root / "actual.json"
@@ -125,7 +142,7 @@ class HarnessTest(unittest.TestCase):
         self.assertTrue(result["passed"], result["defects"])
         report = render_report(result, output)
         self.assertTrue(report.exists())
-        self.assertIn("Lossless design gate", report.read_text(encoding="utf-8"))
+        self.assertIn("Exact Design Spec gate", report.read_text(encoding="utf-8"))
 
     def test_copy_geometry_and_visual_drift_are_hard_failures(self) -> None:
         self._compile()
@@ -246,7 +263,7 @@ class HarnessTest(unittest.TestCase):
             )
 
         with patch(
-            "figma_lossless.assets._download_asset",
+            "exact_design_spec.assets._download_asset",
             side_effect=fake_download,
         ):
             result = vendor_assets(self.bundle)
@@ -276,6 +293,36 @@ class HarnessTest(unittest.TestCase):
         result = vendor_assets(self.bundle)
         self.assertEqual(result["failed"], 1)
         self.assertFalse((self.bundle / "assets" / "1-1-01-icon.txt").exists())
+
+    def test_vendor_assets_identifies_itself_with_the_package_version(self) -> None:
+        requests = []
+
+        def refuse(opener, request, *args, **kwargs):
+            requests.append(request)
+            raise OSError("no network in tests")
+
+        with patch("urllib.request.OpenerDirector.open", refuse):
+            with self.assertRaises(OSError):
+                _download_asset(
+                    "https://www.figma.com/api/mcp/asset/test.svg",
+                    self.root / "icon.svg",
+                    timeout_seconds=1,
+                    max_bytes=10,
+                    expected_format="svg",
+                )
+        self.assertEqual(
+            requests[0].get_header("User-agent"), f"exact-design-spec/{__version__}"
+        )
+
+    def test_an_mcp_screenshot_gets_the_same_png_header_check(self) -> None:
+        path = self.raw / "01-screen.get-design-context.raw.json"
+        for label, header in BROKEN_PNG_HEADERS.items():
+            with self.subTest(label):
+                payload = read_json(path)
+                payload["content"][1]["data"] = base64.b64encode(header).decode("ascii")
+                write_json(path, payload)
+                with self.assertRaisesRegex(ValueError, "PNG header check failed"):
+                    self._compile()
 
     def test_compiler_rejects_mcp_error_response(self) -> None:
         write_json(

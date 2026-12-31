@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.cli import main
-from figma_lossless.compiler import (
+from exact_design_spec.cli import main
+from exact_design_spec.compiler import (
     CanonicalMapper,
     CompileOptions,
     DesignCompiler,
@@ -16,106 +16,21 @@ from figma_lossless.compiler import (
     linear_gradient,
     paint_hex,
 )
-from figma_lossless.util import read_json, safe_slug, sha256_file, write_json
-from figma_lossless.validators import (
+from exact_design_spec.util import read_json, write_json
+from exact_design_spec.validators import (
     GateValidator,
     ValidateOptions,
     create_snapshot_template,
 )
 
-
-# 1x1 white PNG, the smallest reference screenshot the MCP path accepts.
-PNG_BASE64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmM"
-    "IQAAAABJRU5ErkJggg=="
+from figma_fixture import (
+    PNG_BASE64,
+    box,
+    frame_node,
+    solid,
+    text_node,
+    write_rest_input,
 )
-
-
-def write_rest_input(root: Path, documents: dict[str, dict[str, Any]]) -> Path:
-    """Write a collector-shaped canonical evidence directory."""
-
-    directory = root / "rest-input"
-    nodes_dir = directory / "rest" / "nodes"
-    nodes_dir.mkdir(parents=True, exist_ok=True)
-    per_node = {}
-    for node_id, document in documents.items():
-        path = nodes_dir / f"{safe_slug(node_id)}.json"
-        write_json(
-            path,
-            {
-                "name": "Fixture file",
-                "version": "9001",
-                "nodes": {
-                    node_id: {
-                        "document": document,
-                        "components": {},
-                        "componentSets": {},
-                        "schemaVersion": 0,
-                        "styles": {},
-                    }
-                },
-            },
-        )
-        per_node[node_id] = {
-            "path": str(path.relative_to(directory)),
-            "sha256": sha256_file(path),
-            "httpStatus": 200,
-        }
-    write_json(
-        directory / "rest" / "collection-manifest.json",
-        {
-            "fileKey": "FILEKEY",
-            "fileName": "Fixture file",
-            "fileVersion": "9001",
-            "expectedNodeIds": sorted(documents),
-            "collectedNodeIds": sorted(documents),
-            "perNode": per_node,
-            "complete": True,
-            "failures": [],
-        },
-    )
-    return directory
-
-
-def box(x: float, y: float, width: float, height: float) -> dict[str, Any]:
-    return {"x": x, "y": y, "width": width, "height": height}
-
-
-def solid(red: float, green: float, blue: float, **overrides: Any) -> dict[str, Any]:
-    paint = {"type": "SOLID", "color": {"r": red, "g": green, "b": blue, "a": 1.0}}
-    paint.update(overrides)
-    return paint
-
-
-def text_node(node_id: str, characters: str, **overrides: Any) -> dict[str, Any]:
-    node = {
-        "id": node_id,
-        "name": characters or node_id,
-        "type": "TEXT",
-        "absoluteBoundingBox": box(0, 0, 100, 20),
-        "characters": characters,
-        "style": {
-            "fontFamily": "Pretendard",
-            "fontWeight": 500,
-            "fontSize": 14.0,
-            "letterSpacing": -0.35000000000000003,
-            "lineHeightPx": 22.399999618530273,
-        },
-        "fills": [solid(1.0, 1.0, 1.0)],
-    }
-    node.update(overrides)
-    return node
-
-
-def frame_node(node_id: str, **overrides: Any) -> dict[str, Any]:
-    node: dict[str, Any] = {
-        "id": node_id,
-        "name": "Frame",
-        "type": "FRAME",
-        "absoluteBoundingBox": box(0, 0, 200, 100),
-    }
-    node.update(overrides)
-    return node
 
 
 class CanonicalMapperTest(unittest.TestCase):
@@ -630,6 +545,32 @@ class CanonicalCompileTest(unittest.TestCase):
         self.assertGreater(result["gates"]["style"]["checked"], 0)
         self.assertGreater(result["gates"]["geometry"]["checked"], 0)
 
+    def _compile_bundle(self) -> None:
+        rest_input = self._rest_input({"1:1": self._document()})
+        DesignCompiler(
+            CompileOptions(
+                feature_id="canonical",
+                input_dir=rest_input,
+                output_dir=self.bundle,
+                rest_input=rest_input,
+            )
+        ).compile()
+
+    def test_compile_writes_a_gitignore_that_ignores_everything(self) -> None:
+        self._compile_bundle()
+        ignore = (self.bundle / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("\n*\n", ignore)
+
+    def test_compile_keeps_an_existing_gitignore_and_recompiles_cleanly(self) -> None:
+        self.bundle.mkdir(parents=True)
+        (self.bundle / ".gitignore").write_text("mine\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self._compile_bundle()
+        self.assertIn("does not ignore the generated files", errors.getvalue())
+        self.assertEqual(
+            (self.bundle / ".gitignore").read_text(encoding="utf-8"), "mine\n"
+        )
+
     def test_hidden_nodes_do_not_demand_implementation_evidence(self) -> None:
         document = self._document()
         document["children"].append(
@@ -763,6 +704,8 @@ class CanonicalCompileTest(unittest.TestCase):
         screen = read_json(self.bundle / manifest["screens"][0]["compiledPath"])
         self.assertEqual(screen["evidenceSource"], "figma-mcp+figma-rest")
         self.assertTrue(screen["referenceScreenshot"])
+        # Read from the PNG header by the stdlib reader (no Pillow on this path).
+        self.assertEqual(screen["viewport"], {"width": 1, "height": 1})
         element = next(
             item for item in screen["elements"] if item["nodeId"] == "1:2"
         )

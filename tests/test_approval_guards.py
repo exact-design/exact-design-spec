@@ -24,7 +24,7 @@ import pathlib
 import unittest
 from typing import Any
 
-from figma_lossless.validators import (
+from exact_design_spec.validators import (
     APPROVABLE_DEFECT_TYPES,
     DEVIATION_SELECTOR_FIELDS,
     UNAPPROVABLE_DEFECT_TYPES,
@@ -45,7 +45,7 @@ def _declared_defect_types() -> set[str]:
     source = (
         pathlib.Path(__file__).resolve().parent.parent
         / "src"
-        / "figma_lossless"
+        / "exact_design_spec"
         / "validators.py"
     )
     tree = ast.parse(source.read_text(encoding="utf-8"))
@@ -116,7 +116,7 @@ class ApprovalTaxonomyTest(unittest.TestCase):
         self.assertEqual(classified - declared, set())
 
     def test_verification_absence_types_are_not_approvable(self) -> None:
-        """The pilot's blocked set, named: none of it is a judged difference."""
+        """Unverified is not a judged difference, whatever the type is called."""
 
         for defect_type in (
             "flow-test-missing",
@@ -186,8 +186,8 @@ class ApprovalScopeTest(GateExclusionHarness):
 
         Naming any of them is enough to make an entry a statement about some
         particular difference. Dropping a field from the list would silently
-        reject entries that were always legitimate -- the pilot config has three
-        that name `property` and nothing else.
+        reject legitimate entries, such as one that names `property` and nothing
+        else.
         """
 
         samples: dict[str, Any] = {
@@ -295,14 +295,13 @@ class UnapprovableDefectTest(GateExclusionHarness):
             self._severity_of(result, "flow-contract-missing"), ["hard"]
         )
 
-    def test_the_pilot_blocked_set_cannot_be_waved_through(self) -> None:
-        """The concrete regression: 29 hard defects, three config lines.
+    def test_unverified_work_cannot_be_waved_through(self) -> None:
+        """Three config lines must not turn a blocked run green.
 
         Every one of these means "we have not verified this yet" -- a flow with
         no test, a transition nobody confirmed against the PRD, a component
-        decision left open. Under the first version of this guard, which listed
-        what could *not* be approved, all three were approvable by default and
-        a blocked pilot went green.
+        decision left open. A list of what can *not* be approved would leave
+        any type it forgot approvable by default.
         """
 
         for gate, defect_type in (

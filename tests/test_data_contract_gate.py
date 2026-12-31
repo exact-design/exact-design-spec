@@ -12,24 +12,21 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
-from figma_lossless.cli import main
-
-# These tests drive verification commands, which the CLI locks in the
-# default extract mode (see figma_lossless.mode). Unlock for this process.
-os.environ.setdefault("FIGMA_LOSSLESS_MODE", "verify")
-from figma_lossless.report import render_report
-from figma_lossless.util import read_json, write_json
-from figma_lossless.validators import (
+from exact_design_spec.cli import main
+from exact_design_spec.report import render_report
+from exact_design_spec.util import read_json, write_json
+from exact_design_spec.validators import (
     DEFAULT_CONFIG,
     GateValidator,
     ValidateOptions,
 )
+
+from verify_mode import unlock_verify_mode
 
 
 FEATURE_ID = "data-contract-gate"
@@ -128,6 +125,7 @@ def malformed_visibility_variants() -> dict[str, dict[str, Any]]:
 
 class DataContractGateHarness(unittest.TestCase):
     def setUp(self) -> None:
+        unlock_verify_mode(self)
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.bundle = self.root / "bundle"
