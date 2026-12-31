@@ -20,4 +20,4 @@ Run `vendor-assets` promptly, then treat the resulting files and hashes accordin
 
 The tool rejects bundle paths that are absolute or escape their artifact root, including symlink escapes. The same holds for what it writes: if anything it is about to write in an output directory is a symlink to somewhere outside it, `collect`, `compile` and the exports refuse before writing. Rendered PNGs and MCP screenshots get a header check (signature, IHDR chunk, dimensions); their pixels are not decoded on the extract path. Asset vendoring accepts only canonical HTTPS Figma MCP asset URLs, revalidates redirects, limits bytes, and checks common image signatures and active SVG content. These controls reduce the attack surface but do not make arbitrary JSON or image files trustworthy; use OS-level isolation for untrusted bundles.
 
-Report suspected vulnerabilities privately to the repository owner. Do not include proprietary Figma evidence in the report.
+Report suspected vulnerabilities through [GitHub private vulnerability reporting](https://github.com/exact-design/exact-design-spec/security/advisories/new). Do not include proprietary Figma evidence in the report.

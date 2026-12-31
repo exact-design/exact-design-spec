@@ -3,7 +3,6 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르고,
 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-<!-- 공개일에: 아래 1.0.0 의 날짜를 머지·태그하는 날로 바꾸고 이 줄을 지웁니다. -->
 ## [1.0.0] — 2026-12-31
 
 제품 이름을 **Exact Design Spec** 으로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 플러그인과 CLI 는 GitHub 저장소에서 설치합니다. PyPI·npm 패키지는 없습니다.
