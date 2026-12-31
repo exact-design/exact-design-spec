@@ -12,9 +12,37 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
 </p>
 
-Works as a plugin for Claude Code and Codex, and as a plain command-line tool. Python 3.9+ standard library only; no packages to install for the main path.
+Exact Design Spec is a design extractor for Figma. It works as a plugin for Claude Code and Codex, and as a plain command-line tool. Python 3.9+ standard library only; no packages to install for the main path.
 
-Formerly `figma-lossless`. 1.0 renamed everything and retired the enforcement hooks; see the [changelog](./CHANGELOG.md).
+## Quickstart
+
+**1. Install the plugin.** In Claude Code:
+
+```bash
+claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
+```
+
+In Codex:
+
+```bash
+codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
+```
+
+**2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
+
+**3. Ask the agent.** Paste the link to your own frame:
+
+```text
+/exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+```
+
+The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
+
+## About the name
+
+Formerly `figma-lossless`. 1.0 renamed everything and retired the enforcement hooks. Coming from 0.7.1? The [changelog](./CHANGELOG.md) has the commands to switch.
 
 "Figma" appears here only to say what the tool reads. This project is not made by or affiliated with Figma, Inc.
 
@@ -51,32 +79,6 @@ Part of the tool's own output for a small made-up screen:
 ```
 
 Positions are measured from the screen's corner, sizes are CSS px, and text is quoted exactly. The top of every spec explains the words it uses. [More on reading one](#reading-a-spec).
-
-## Quickstart
-
-**1. Install the plugin.** In Claude Code:
-
-```bash
-claude plugin marketplace add joonseong11/exact-design-spec
-claude plugin install exact-design-spec@exact-design-spec
-```
-
-In Codex:
-
-```bash
-codex plugin marketplace add joonseong11/exact-design-spec
-codex plugin add exact-design-spec@exact-design-spec
-```
-
-**2. Give it a Figma token.** Create a personal access token with the scopes `file_content:read` (required) and `file_metadata:read` (recommended, it saves one [limited request](#figmas-request-limits) per run). Save it in `~/.figma-token`, either as the bare token or as a `FIGMA_TOKEN=figd_...` line (an `export` prefix is fine).
-
-**3. Ask the agent.** Paste the link to your own frame:
-
-```text
-/exact-design-spec Extract an implementation spec from this Figma frame: https://www.figma.com/design/AbC123/Shop?node-id=12-34
-```
-
-The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
 
 ## Terminal
 
@@ -246,9 +248,7 @@ The spec then says `#FF8383 (primary/500)`. A list of names and values without i
 
 The tool also has a locked, experimental verify mode: Playwright capture of an implementation plus 12 gates that compare it to the compiled contract. It is off by default, is not part of the supported product, and may change. The Claude Code and Codex hooks that used to hold a session until verification finished were retired in 1.0: they added friction and setup steps without a demonstrated benefit for this tool. They remain at tag `v0.7.1`. See [docs/verification.md](./docs/verification.md) for how to unlock it (needs the `verify` extra for Pillow).
 
-## Benchmark
-
-Benchmark results will be published here.
+<!-- evaluation -->
 
 ## Docs
 

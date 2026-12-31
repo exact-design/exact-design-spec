@@ -12,9 +12,37 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-brightgreen">
 </p>
 
-Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 경로는 Python 3.9+ 표준 라이브러리만 쓰므로 따로 설치할 패키지가 없습니다.
+Figma 시안의 값을 정확하게 뽑는 도구입니다. Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 경로는 Python 3.9+ 표준 라이브러리만 쓰므로 따로 설치할 패키지가 없습니다.
 
-이전 이름은 `figma-lossless` 입니다. 1.0 에서 이름을 모두 바꾸고 강제 훅을 은퇴시켰습니다. [변경 이력](./CHANGELOG.md)을 보세요.
+## 빠른 시작
+
+**1. 플러그인 설치.** Claude Code 에서는:
+
+```bash
+claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
+```
+
+Codex 에서는:
+
+```bash
+codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
+```
+
+**2. Figma 토큰.** personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 스코프는 `file_content:read`(필수)와 `file_metadata:read`(권장, 실행마다 [횟수 제한이 있는 요청](#figma-요청-제한)을 한 번 아낍니다)입니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
+
+**3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다.
+
+```text
+/exact-design-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
+```
+
+에이전트가 프레임을 수집·컴파일해 `spec.md` 를 건넵니다. 나중에 검증을 돌릴 의무는 생기지 않습니다.
+
+## 이름에 대해
+
+이전 이름은 `figma-lossless` 입니다. 1.0 에서 이름을 모두 바꾸고 강제 훅을 은퇴시켰습니다. 0.7.1 에서 옮겨 오는 명령은 [변경 이력](./CHANGELOG.md)에 있습니다.
 
 "Figma" 는 이 도구가 무엇을 읽는지 설명하려고만 씁니다. 이 프로젝트는 Figma, Inc. 가 만들거나 보증한 것이 아닙니다.
 
@@ -51,32 +79,6 @@ Claude Code·Codex 플러그인으로, 또는 터미널 CLI 로 씁니다. 주 �
 ```
 
 위치는 화면 왼쪽 위 모서리에서 잰 값이고 크기는 CSS px 입니다. 문구는 따옴표 안에 원문 그대로 적습니다. 문서에 쓰인 낱말은 매번 문서 머리에서 설명합니다. [읽는 법 더 보기](#spec-읽는-법).
-
-## 빠른 시작
-
-**1. 플러그인 설치.** Claude Code 에서는:
-
-```bash
-claude plugin marketplace add joonseong11/exact-design-spec
-claude plugin install exact-design-spec@exact-design-spec
-```
-
-Codex 에서는:
-
-```bash
-codex plugin marketplace add joonseong11/exact-design-spec
-codex plugin add exact-design-spec@exact-design-spec
-```
-
-**2. Figma 토큰.** personal access token 을 만들어 `~/.figma-token` 에 저장합니다. 스코프는 `file_content:read`(필수)와 `file_metadata:read`(권장, 실행마다 [횟수 제한이 있는 요청](#figma-요청-제한)을 한 번 아낍니다)입니다. 토큰만 적어도 되고 `FIGMA_TOKEN=figd_...` 한 줄로 적어도 됩니다(`export` 를 붙여도 됩니다).
-
-**3. 에이전트에게 요청.** 링크 자리에 구현할 프레임의 URL 을 붙입니다.
-
-```text
-/exact-design-spec 이 Figma 프레임의 구현 사양을 뽑아줘: https://www.figma.com/design/AbC123/Shop?node-id=12-34
-```
-
-에이전트가 프레임을 수집·컴파일해 `spec.md` 를 건넵니다. 나중에 검증을 돌릴 의무는 생기지 않습니다.
 
 ## 터미널
 
@@ -246,9 +248,7 @@ Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Ent
 
 잠겨 있는 실험적 검증 모드도 있습니다. 구현물을 Playwright 로 캡처해 컴파일된 계약과 12개 게이트로 대조합니다. 기본은 꺼져 있고, 지원하는 제품의 범위 밖이며, 바뀔 수 있습니다. 검증이 끝날 때까지 세션을 붙잡던 Claude Code·Codex 훅은 1.0 에서 은퇴했습니다. 이 도구에서 이점이 확인되지 않은 채 마찰과 설정 단계만 늘렸기 때문입니다. 훅은 태그 `v0.7.1` 에 남아 있습니다. 잠금을 푸는 방법은 [docs/verification.md](./docs/verification.md) 를 보세요(Pillow 용 `verify` extra 가 필요합니다).
 
-## Benchmark
-
-Benchmark results will be published here.
+<!-- evaluation -->
 
 ## 문서
 

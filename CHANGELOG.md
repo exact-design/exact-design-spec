@@ -3,9 +3,33 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르고,
 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-## [1.0.0] — 2026-12-18
+<!-- 공개일에: 아래 1.0.0 의 날짜를 머지·태그하는 날로 바꾸고 이 줄을 지웁니다. -->
+## [1.0.0] — 2026-12-31
 
-제품 이름을 **Exact Design Spec** 로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
+제품 이름을 **Exact Design Spec** 으로 바꾸고(이전 이름 `figma-lossless`), 공개 범위를 추출(`collect` → `compile` → `export-design`·`export-copy`)로 좁혔습니다. 호환성이 깨지는 변경이 많으니 아래 목록을 보세요. 배포는 GitHub 마켓플레이스뿐이고 PyPI·npm 패키지는 없습니다.
+
+### 0.7.1(`figma-lossless`)에서 옮겨 오기
+
+이름이 다른 플러그인이라 자동으로 갱신되지 않습니다. 예전 것을 지우고 새로 설치합니다. `~/.figma-token` 은 그대로 씁니다.
+
+```bash
+# Claude Code
+claude plugin uninstall figma-lossless@figma-lossless-dev
+claude plugin marketplace remove figma-lossless-dev
+claude plugin marketplace add joonseong11/exact-design-spec
+claude plugin install exact-design-spec@exact-design-spec
+
+# Codex
+codex plugin remove figma-lossless@figma-lossless-dev
+codex plugin marketplace remove figma-lossless-dev
+codex plugin marketplace add joonseong11/exact-design-spec
+codex plugin add exact-design-spec@exact-design-spec
+```
+
+- 스킬 호출은 `/exact-design-spec`, 터미널 명령은 `exact-design-spec`, 환경변수는 `EXACT_DESIGN_SPEC_*` 로 바꿉니다.
+- `spec.md` 는 새 버전으로 다시 수집하고 컴파일해 뽑습니다. 형식이 바뀌어 예전 파일과 줄 단위로 비교할 수 없습니다.
+- 예전 `.figma-lossless/` 와 `~/.cache/figma-lossless` 는 더 이상 읽지 않습니다. 검증 모드를 켜 두었다면
+  `exact-design-spec mode --set verify` 를 다시 실행합니다. 강제 훅은 없어졌습니다.
 
 ### 변경 (호환성 깨짐)
 
@@ -74,8 +98,9 @@
 
 ### 수정 — 공개 전 2차 벤치마크의 결과를 보고 고친 것
 
-2차 벤치마크는 이 수정 전의 커밋 `45f1c51` 로 돌렸습니다. 아래 둘은 그 결과를 본 뒤에 바꾼 것이고, 바꾼 버전으로는 아직
-벤치마크를 돌리지 않았습니다.
+2차 벤치마크는 이 수정 전의 커밋 `45f1c51` 로 돌렸습니다. 아래 둘은 그 결과를 본 뒤에 바꾼
+것입니다. 바꾼 커밋 `6e88572` 로는 투명도 결함이 사라졌는지만 다시 확인했습니다(Haiku 5.5, 공개 화면 3개를 5번씩,
+흐려진 그림 60개 중 0개). 전체 점수는 다시 재지 않았습니다. 이 버전의 `spec.md` 는 제품 이름이 찍히는 줄만 `6e88572` 와 다릅니다.
 
 - **두 번 적용되던 투명도.** 레이어를 내보낸 파일에는 그 레이어의 투명도가 이미 들어 있습니다. 이미지를 채운 레이어에
   대해서는 이 말이 스킬에만 있고 `spec.md` 에는 없어서, `spec.md` 만 받은 모델이 투명도를 한 번 더 넣어 그림 60개 중 28개가 흐려졌습니다. 이제 이미지를 채운
