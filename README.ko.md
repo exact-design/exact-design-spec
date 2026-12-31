@@ -358,3 +358,5 @@ bash scripts/check-version.sh
 ## 라이선스
 
 [MIT](./LICENSE)
+
+[전준성](https://jujeon42.github.io)이 만들었습니다.

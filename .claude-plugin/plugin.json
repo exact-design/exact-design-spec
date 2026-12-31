@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Extract an implementation spec from a Figma frame: spec.md with one line per layer, and copy.json with the exact text, from a file version it pins. Values it cannot express and graphics to export are marked in the spec.",
   "author": {
-    "name": "joonseong11",
-    "url": "https://github.com/joonseong11"
+    "name": "Junseong Jeon",
+    "url": "https://jujeon42.github.io"
   },
   "homepage": "https://github.com/exact-design/exact-design-spec#readme",
   "repository": "https://github.com/exact-design/exact-design-spec",

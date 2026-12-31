@@ -358,3 +358,5 @@ bash scripts/check-version.sh
 ## License
 
 [MIT](./LICENSE)
+
+Made by [Junseong Jeon](https://jujeon42.github.io)
