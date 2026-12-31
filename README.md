@@ -3,7 +3,7 @@
 [한국어](./README.ko.md)
 
 <p align="center">
-  <strong>Turn a Figma frame into a spec an agent can implement exactly, with nothing silently dropped.</strong>
+  <strong>Extract the exact values of a Figma frame into a spec your coding agent can build from.</strong>
 </p>
 
 <p align="center">
@@ -39,6 +39,75 @@ codex plugin add exact-design-spec@exact-design-spec
 ```
 
 The agent collects the frame, compiles it, and hands you `spec.md`. Nothing obliges you to verify anything afterwards.
+
+## Evaluation
+
+**With Claude Haiku 5.5, Exact Design Spec gave more accurate screens than Figma MCP, at about half the cost of raw REST JSON.**
+
+- **More accurate than Figma MCP.** 100% of the icon and box checks passed on all three screens. With MCP it was 65–71%.
+- **No accuracy difference found against REST JSON.** REST JSON got 98–100%.
+- **About half the cost of REST JSON**, with 78–86% fewer input tokens. Against MCP the cost was 27–37% lower.
+
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.en.dark.svg"><img alt="Icon and box checks passed. Claude Haiku 5.5 · higher is better. Shop, Figma MCP: 64.8%; Shop, REST JSON: 100%; Shop, Exact Design Spec: 100%; About, Figma MCP: 70.8%; About, REST JSON: 100%; About, Exact Design Spec: 100%; Pricing, Figma MCP: 71.1%; Pricing, REST JSON: 97.9%; Pricing, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.en.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.en.dark.svg"><img alt="Cost of making one screen. Claude Haiku 5.5 · lower is better. Shop, Figma MCP: $0.031; Shop, REST JSON: $0.041; Shop, Exact Design Spec: $0.020; About, Figma MCP: $0.029; About, REST JSON: $0.044; About, Exact Design Spec: $0.021; Pricing, Figma MCP: $0.026; Pricing, REST JSON: $0.038; Pricing, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.en.light.svg" width="400"></picture>
+</p>
+
+Each bar is the median of five runs. "100%" means that every check of the place, fill, border, corners and shadow of the icons and boxes passed. It does not mean the page is identical to the design.
+
+**It depends on the model.** Opus 5.5 was also more accurate with the spec than with MCP, but less accurate than with REST JSON. With GPT-6.3 Astra we found no clear difference.
+
+### What it looks like
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.en.dark.png"><img alt="One card of the About screen in the Figma design, made with Figma MCP, and made with Exact Design Spec. With Figma MCP the card sits 2 px too high." src="./docs/evaluation/img/comparison.en.light.png" width="800"></picture>
+
+The same card on the About screen, made by Haiku 5.5. Below, its corner is enlarged, and the dashed line is where the design has the top edge. With MCP the card sits 2 px too high, which is hard to see at normal size. The MCP page is the one with the median score. The Exact Design Spec page comes from the [check of the fixed version](./docs/evaluation.md#versions).
+
+### By model
+
+Icon and box checks passed (%), for the Shop / About / Pricing screens:
+
+| Model | Figma MCP | REST JSON | Exact Design Spec |
+|---|---:|---:|---:|
+| Haiku 5.5 | 64.8 / 70.8 / 71.1 | 100 / 100 / 97.9 | 100 / 100 / 100 |
+| Opus 5.5 | 37.2 / 44.6 / 43.3 | 100 / 98.5 / 97.9 | 71.7 / 84.6 / 99.0 |
+| GPT-6.3 Astra | 98.6 / 100 / 97.9 | 100 / 100 / 100 | 100 / 100 / 100 |
+
+What that means under the rule we fixed before the runs, for all three measures:
+
+| Model | Compared with | Icons and boxes | Text | Pixel difference |
+|---|---|---|---|---|
+| Haiku 5.5 | Figma MCP | **More accurate** | **More accurate** | **More accurate** |
+| Opus 5.5 | Figma MCP | **More accurate** | **More accurate** | **More accurate** |
+| GPT-6.3 Astra | Figma MCP | Ahead on one screen only | No clear difference | No clear difference |
+| Haiku 5.5 | REST JSON | Ahead on one screen only | No clear difference | No clear difference |
+| Opus 5.5 | REST JSON | **Less accurate** | **Less accurate** | Behind on one screen only |
+| GPT-6.3 Astra | REST JSON | No clear difference | No clear difference | No clear difference |
+
+"No clear difference" does not mean equal.
+
+### How we measured
+
+| Part | What we did |
+|---|---|
+| Task | Add one screen to a new React project. One answer, without seeing the result |
+| Screens | Three from Figma's Simple Design System that the plugin had not met before: Shop and Pricing (1200 px wide), About (375 px) |
+| Design data | One saved `get_design_context` response from Figma MCP, or the REST API's JSON, or `spec.md`. The prompt, picture and fonts were the same |
+| Runs | 5 for each model, screen and input: 135 in all. None failed |
+| Scoring | By a program that compares the page with Figma's own render. No model judges anything |
+| "More accurate" | Ahead by at least 2 points (0.5 for pixels) on two of three screens, and behind on none |
+
+Good to know before you rely on it:
+
+- All three screens come from one design system. Other designs may give other results.
+- An agent that calls MCP several times while it works was not tested.
+- One small shift makes everything below it count as wrong, so the gap to MCP looks larger in the scores than on the screen.
+- In most runs with the spec or REST JSON, Haiku placed elements by fixed coordinates. That matches the picture, but is harder to maintain. We did not measure maintainability or other screen widths.
+- The scores belong to commit `45f1c51`. Two defects were fixed after that, and the [check of the fix](./docs/evaluation.md#versions) is not a new score.
+
+[Full method, every result and the data of each run](./docs/evaluation.md)
+
+<sub>Screens: [Simple Design System](https://www.figma.com/community/file/1380235722331273046) by Figma, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The comparison picture shows crops of the design and of pages generated from it.</sub>
 
 ## About the name
 
@@ -248,13 +317,12 @@ The spec then says `#FF8383 (primary/500)`. A list of names and values without i
 
 The tool also has a locked, experimental verify mode: Playwright capture of an implementation plus 12 gates that compare it to the compiled contract. It is off by default, is not part of the supported product, and may change. The Claude Code and Codex hooks that used to hold a session until verification finished were retired in 1.0: they added friction and setup steps without a demonstrated benefit for this tool. They remain at tag `v0.7.1`. See [docs/verification.md](./docs/verification.md) for how to unlock it (needs the `verify` extra for Pillow).
 
-<!-- evaluation -->
-
 ## Docs
 
 | Doc | When to read |
 |---|---|
 | [Skill](./skills/exact-design-spec/SKILL.md) | The steps an agent follows |
+| [Evaluation](./docs/evaluation.md) | How accuracy and cost were measured, full results, per-run data |
 | [Architecture](./docs/architecture.md) | How collection, compilation and export are split |
 | [Verify mode](./docs/verification.md) | The experimental gates and their setup |
 | [Gate design rationale](./docs/gate-design-rationale.md) | Why the gates judge the way they do |

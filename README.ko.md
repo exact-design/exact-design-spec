@@ -3,7 +3,7 @@
 [English](./README.md)
 
 <p align="center">
-  <strong>Figma 프레임을 에이전트가 그대로 구현할 수 있는 사양서로 바꿉니다. 값 하나도 조용히 빠지지 않습니다.</strong>
+  <strong>Figma 시안의 값을 정확하게 뽑아 코딩 에이전트에게 넘기는 사양서로 만듭니다.</strong>
 </p>
 
 <p align="center">
@@ -39,6 +39,75 @@ codex plugin add exact-design-spec@exact-design-spec
 ```
 
 에이전트가 프레임을 수집·컴파일해 `spec.md` 를 건넵니다. 나중에 검증을 돌릴 의무는 생기지 않습니다.
+
+## 평가
+
+**Claude Haiku 5.5 로 화면을 만들면 Exact Design Spec 이 Figma MCP 보다 정확했고 비용은 REST JSON 의 약 절반이었습니다.**
+
+- **Figma MCP 보다 정확합니다.** 세 화면 모두 아이콘·박스 검사를 100% 통과했습니다. MCP 는 65–71% 였습니다.
+- **REST JSON 과는 정확도 차이를 찾지 못했습니다.** REST JSON 은 98–100% 였습니다.
+- **비용은 REST JSON 의 약 절반입니다.** 입력 토큰은 78–86% 적습니다. MCP 보다는 비용이 27–37% 적었습니다.
+
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/accuracy-haiku.ko.dark.svg"><img alt="통과한 아이콘·박스 검사. Claude Haiku 5.5 · 높을수록 좋음. 쇼핑 화면, Figma MCP: 64.8%; 쇼핑 화면, REST JSON: 100%; 쇼핑 화면, Exact Design Spec: 100%; 소개 화면, Figma MCP: 70.8%; 소개 화면, REST JSON: 100%; 소개 화면, Exact Design Spec: 100%; 가격 화면, Figma MCP: 71.1%; 가격 화면, REST JSON: 97.9%; 가격 화면, Exact Design Spec: 100%." src="./docs/evaluation/img/accuracy-haiku.ko.light.svg" width="400"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/cost-haiku.ko.dark.svg"><img alt="화면 하나를 만드는 비용. Claude Haiku 5.5 · 낮을수록 좋음. 쇼핑 화면, Figma MCP: $0.031; 쇼핑 화면, REST JSON: $0.041; 쇼핑 화면, Exact Design Spec: $0.020; 소개 화면, Figma MCP: $0.029; 소개 화면, REST JSON: $0.044; 소개 화면, Exact Design Spec: $0.021; 가격 화면, Figma MCP: $0.026; 가격 화면, REST JSON: $0.038; 가격 화면, Exact Design Spec: $0.018." src="./docs/evaluation/img/cost-haiku.ko.light.svg" width="400"></picture>
+</p>
+
+막대는 5회 실행의 중앙값입니다. "100%" 는 아이콘과 박스의 위치, 배경색, 테두리, 모서리, 그림자 검사를 모두 통과했다는 뜻입니다. 시안과 완전히 똑같다는 뜻은 아닙니다.
+
+**결과는 모델마다 다릅니다.** Opus 5.5 도 MCP 를 받았을 때보다 정확했지만 REST JSON 을 받았을 때보다는 덜 정확했습니다. GPT-6.3 Astra 에서는 뚜렷한 차이를 찾지 못했습니다.
+
+### 화면으로 보면
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/evaluation/img/comparison.ko.dark.png"><img alt="소개 화면의 같은 카드. Figma 시안, Figma MCP 로 만든 화면, Exact Design Spec 으로 만든 화면. Figma MCP 로 만든 카드는 2px 위에 있습니다." src="./docs/evaluation/img/comparison.ko.light.png" width="800"></picture>
+
+Haiku 5.5 가 만든 소개 화면의 같은 카드입니다. 아래는 카드 모서리를 키운 것이고 점선은 시안에서 카드 윗선이 있는 자리입니다. MCP 로 만든 카드는 2px 위에 있습니다. 원래 크기에서는 알아보기 어려운 차이입니다. MCP 화면은 점수가 중앙값인 실행이고 Exact Design Spec 화면은 [고친 버전을 확인한 실행](./docs/evaluation.ko.md#버전)에서 가져왔습니다.
+
+### 모델별 결과
+
+통과한 아이콘·박스 검사(%)입니다. 쇼핑 / 소개 / 가격 화면 순서입니다.
+
+| 모델 | Figma MCP | REST JSON | Exact Design Spec |
+|---|---:|---:|---:|
+| Haiku 5.5 | 64.8 / 70.8 / 71.1 | 100 / 100 / 97.9 | 100 / 100 / 100 |
+| Opus 5.5 | 37.2 / 44.6 / 43.3 | 100 / 98.5 / 97.9 | 71.7 / 84.6 / 99.0 |
+| GPT-6.3 Astra | 98.6 / 100 / 97.9 | 100 / 100 / 100 | 100 / 100 / 100 |
+
+실행 전에 정한 규칙으로 세 지표를 판정한 결과입니다.
+
+| 모델 | 비교한 상대 | 아이콘·박스 | 글자 | 픽셀 차이 |
+|---|---|---|---|---|
+| Haiku 5.5 | Figma MCP | **더 정확함** | **더 정확함** | **더 정확함** |
+| Opus 5.5 | Figma MCP | **더 정확함** | **더 정확함** | **더 정확함** |
+| GPT-6.3 Astra | Figma MCP | 한 화면만 앞섬 | 차이를 찾지 못함 | 차이를 찾지 못함 |
+| Haiku 5.5 | REST JSON | 한 화면만 앞섬 | 차이를 찾지 못함 | 차이를 찾지 못함 |
+| Opus 5.5 | REST JSON | **덜 정확함** | **덜 정확함** | 한 화면만 뒤짐 |
+| GPT-6.3 Astra | REST JSON | 차이를 찾지 못함 | 차이를 찾지 못함 | 차이를 찾지 못함 |
+
+"차이를 찾지 못함" 은 똑같다는 뜻이 아닙니다.
+
+### 측정 방법
+
+| 항목 | 내용 |
+|---|---|
+| 과제 | 새 React 프로젝트에 화면 하나를 추가합니다. 답은 한 번만 내고 만든 화면을 볼 수 없습니다 |
+| 화면 | Figma 의 Simple Design System 에서 플러그인이 처음 보는 화면 3개: 쇼핑·가격(폭 1200px), 소개(375px) |
+| 시안 자료 | 저장해 둔 Figma MCP 의 `get_design_context` 응답 하나, REST API 의 JSON, `spec.md` 중 하나. 요청문·이미지·글꼴은 같습니다 |
+| 횟수 | 모델·화면·자료마다 5회, 모두 135회. 실패한 실행은 없습니다 |
+| 채점 | 프로그램이 Figma 의 렌더 이미지와 비교합니다. 모델은 채점에 쓰지 않습니다 |
+| "더 정확함" | 세 화면 중 두 화면 이상에서 2점(픽셀은 0.5점) 이상 앞서고, 뒤진 화면이 없을 때 |
+
+결과를 참고하기 전에 알아 둘 점입니다.
+
+- 세 화면은 모두 같은 디자인 시스템입니다. 다른 디자인에서는 결과가 다를 수 있습니다.
+- 에이전트가 일하면서 MCP 를 여러 번 부르는 방식은 시험하지 않았습니다.
+- 작은 밀림 하나가 그 아래 요소를 모두 틀린 것으로 만듭니다. 그래서 MCP 와의 점수 차이는 눈에 보이는 차이보다 큽니다.
+- Haiku 는 spec 이나 REST JSON 을 받으면 대부분의 실행에서 요소를 좌표로 고정했습니다. 그림은 시안과 맞지만 고치기 어려운 코드입니다. 유지보수성과 다른 화면 폭은 재지 않았습니다.
+- 점수는 커밋 `45f1c51` 의 것입니다. 그 뒤 결함 두 가지를 고쳤고, [고친 것을 확인한 실행](./docs/evaluation.ko.md#버전)은 새 점수가 아닙니다.
+
+[자세한 방법, 전체 결과, 실행별 자료](./docs/evaluation.ko.md)
+
+<sub>화면: Figma 의 [Simple Design System](https://www.figma.com/community/file/1380235722331273046), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 비교 그림은 시안과, 시안으로 만든 화면을 잘라 낸 것입니다.</sub>
 
 ## 이름에 대해
 
@@ -248,13 +317,12 @@ Figma 의 REST API 는 변수의 id 만 주고 이름은 주지 않습니다(Ent
 
 잠겨 있는 실험적 검증 모드도 있습니다. 구현물을 Playwright 로 캡처해 컴파일된 계약과 12개 게이트로 대조합니다. 기본은 꺼져 있고, 지원하는 제품의 범위 밖이며, 바뀔 수 있습니다. 검증이 끝날 때까지 세션을 붙잡던 Claude Code·Codex 훅은 1.0 에서 은퇴했습니다. 이 도구에서 이점이 확인되지 않은 채 마찰과 설정 단계만 늘렸기 때문입니다. 훅은 태그 `v0.7.1` 에 남아 있습니다. 잠금을 푸는 방법은 [docs/verification.md](./docs/verification.md) 를 보세요(Pillow 용 `verify` extra 가 필요합니다).
 
-<!-- evaluation -->
-
 ## 문서
 
 | 문서 | 언제 읽나 |
 |---|---|
 | [스킬](./skills/exact-design-spec/SKILL.md) | 에이전트가 따르는 절차 |
+| [평가](./docs/evaluation.ko.md) | 정확도와 비용을 잰 방법, 전체 결과, 실행별 자료 |
 | [아키텍처](./docs/architecture.md) | 수집·컴파일·내보내기가 어떻게 나뉘는지 |
 | [검증 모드](./docs/verification.md) | 실험적 게이트와 설정 |
 | [게이트 설계 근거](./docs/gate-design-rationale.md) | 게이트 판정이 왜 이 모양인지 |

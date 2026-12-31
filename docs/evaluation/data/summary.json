@@ -1,0 +1,1310 @@
+{
+ "medians": [
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "shop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 64.8276,
+   "text_pct": 96.9048,
+   "pixel_diff_pct": 2.3525,
+   "icons_boxes_pct_8px": 97.2414,
+   "design_data_bytes": 74734.0,
+   "input_tokens": 209999.0,
+   "output_tokens": 37293.0,
+   "cost_usd": 0.03084,
+   "seconds": 167.8
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "shop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.9746,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 707190.0,
+   "input_tokens": 826175.0,
+   "output_tokens": 40332.0,
+   "cost_usd": 0.041138,
+   "seconds": 174.5
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "shop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.9567,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 19505.0,
+   "input_tokens": 179265.0,
+   "output_tokens": 20506.0,
+   "cost_usd": 0.019578,
+   "seconds": 90.0
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "about",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 70.7692,
+   "text_pct": 93.7908,
+   "pixel_diff_pct": 2.9418,
+   "icons_boxes_pct_8px": 81.5385,
+   "design_data_bytes": 40470.0,
+   "input_tokens": 173037.0,
+   "output_tokens": 40221.0,
+   "cost_usd": 0.028966,
+   "seconds": 181.7
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "about",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3426,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 2143892.0,
+   "input_tokens": 997215.0,
+   "output_tokens": 42251.0,
+   "cost_usd": 0.04424,
+   "seconds": 184.4
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "about",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3216,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 13493.0,
+   "input_tokens": 142739.0,
+   "output_tokens": 28068.0,
+   "cost_usd": 0.021256,
+   "seconds": 123.5
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing-desktop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 71.134,
+   "text_pct": 90.9707,
+   "pixel_diff_pct": 1.9884,
+   "icons_boxes_pct_8px": 95.8763,
+   "design_data_bytes": 72200.0,
+   "input_tokens": 206316.0,
+   "output_tokens": 29140.0,
+   "cost_usd": 0.026075,
+   "seconds": 130.0
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing-desktop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 97.9381,
+   "text_pct": 99.7743,
+   "pixel_diff_pct": 0.8358,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 873392.0,
+   "input_tokens": 880671.0,
+   "output_tokens": 39357.0,
+   "cost_usd": 0.037925,
+   "seconds": 179.7
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing-desktop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.7775,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 19686.0,
+   "input_tokens": 153409.0,
+   "output_tokens": 21371.0,
+   "cost_usd": 0.018137,
+   "seconds": 93.2
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "login",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 57.1429,
+   "text_pct": 95.5882,
+   "pixel_diff_pct": 1.3153,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 15665.0,
+   "input_tokens": 104094.0,
+   "output_tokens": 20866.0,
+   "cost_usd": 0.01525,
+   "seconds": 98.1
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "login",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.5035,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 65963.0,
+   "input_tokens": 400293.0,
+   "output_tokens": 23540.0,
+   "cost_usd": 0.022137,
+   "seconds": 108.3
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "login",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.548,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 8147.0,
+   "input_tokens": 244945.0,
+   "output_tokens": 20517.0,
+   "cost_usd": 0.019016,
+   "seconds": 94.9
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "settings",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.5718,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 14979.0,
+   "input_tokens": 163975.0,
+   "output_tokens": 19876.0,
+   "cost_usd": 0.01675,
+   "seconds": 92.7
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "settings",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.9616,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 79727.0,
+   "input_tokens": 384764.0,
+   "output_tokens": 23338.0,
+   "cost_usd": 0.025664,
+   "seconds": 111.2
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "settings",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3015,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 9186.0,
+   "input_tokens": 118901.0,
+   "output_tokens": 16073.0,
+   "cost_usd": 0.013455,
+   "seconds": 71.8
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 94.2857,
+   "text_pct": 98.75,
+   "pixel_diff_pct": 2.6718,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 40371.0,
+   "input_tokens": 146113.0,
+   "output_tokens": 26839.0,
+   "cost_usd": 0.022733,
+   "seconds": 128.0
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 98.75,
+   "pixel_diff_pct": 1.5095,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 477587.0,
+   "input_tokens": 505124.0,
+   "output_tokens": 32897.0,
+   "cost_usd": 0.032824,
+   "seconds": 149.3
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.4175,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 11459.0,
+   "input_tokens": 78388.0,
+   "output_tokens": 18795.0,
+   "cost_usd": 0.013665,
+   "seconds": 84.0
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "shop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 37.2414,
+   "text_pct": 86.6667,
+   "pixel_diff_pct": 4.3981,
+   "icons_boxes_pct_8px": 84.1379,
+   "design_data_bytes": 74734.0,
+   "input_tokens": 175839.0,
+   "output_tokens": 6604.0,
+   "cost_usd": 0.388595,
+   "seconds": 71.2
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "shop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.17,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 707190.0,
+   "input_tokens": 215223.0,
+   "output_tokens": 7946.0,
+   "cost_usd": 0.408644,
+   "seconds": 85.7
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "shop",
+   "input": "spec.md",
+   "icons_boxes_pct": 71.7241,
+   "text_pct": 91.9048,
+   "pixel_diff_pct": 1.8474,
+   "icons_boxes_pct_8px": 98.6207,
+   "design_data_bytes": 19505.0,
+   "input_tokens": 118494.0,
+   "output_tokens": 5472.0,
+   "cost_usd": 0.294347,
+   "seconds": 58.8
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "about",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 44.6154,
+   "text_pct": 86.9281,
+   "pixel_diff_pct": 3.982,
+   "icons_boxes_pct_8px": 81.5385,
+   "design_data_bytes": 40470.0,
+   "input_tokens": 123555.0,
+   "output_tokens": 6403.0,
+   "cost_usd": 0.395682,
+   "seconds": 70.4
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "about",
+   "input": "REST JSON",
+   "icons_boxes_pct": 98.4615,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.7267,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 2143892.0,
+   "input_tokens": 382657.0,
+   "output_tokens": 7503.0,
+   "cost_usd": 0.498681,
+   "seconds": 86.1
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "about",
+   "input": "spec.md",
+   "icons_boxes_pct": 84.6154,
+   "text_pct": 93.1373,
+   "pixel_diff_pct": 2.0792,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 13493.0,
+   "input_tokens": 104393.0,
+   "output_tokens": 4899.0,
+   "cost_usd": 0.246602,
+   "seconds": 52.8
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing-desktop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 43.299,
+   "text_pct": 85.3273,
+   "pixel_diff_pct": 3.1776,
+   "icons_boxes_pct_8px": 56.701,
+   "design_data_bytes": 72200.0,
+   "input_tokens": 208110.0,
+   "output_tokens": 5868.0,
+   "cost_usd": 0.450451,
+   "seconds": 64.7
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing-desktop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 97.9381,
+   "text_pct": 98.4199,
+   "pixel_diff_pct": 1.0122,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 873392.0,
+   "input_tokens": 182020.0,
+   "output_tokens": 7136.0,
+   "cost_usd": 0.413794,
+   "seconds": 77.3
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing-desktop",
+   "input": "spec.md",
+   "icons_boxes_pct": 98.9691,
+   "text_pct": 98.8713,
+   "pixel_diff_pct": 0.8422,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 19686.0,
+   "input_tokens": 108985.0,
+   "output_tokens": 5534.0,
+   "cost_usd": 0.306764,
+   "seconds": 55.2
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "login",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 53.5714,
+   "text_pct": 95.5882,
+   "pixel_diff_pct": 1.3519,
+   "icons_boxes_pct_8px": 92.8571,
+   "design_data_bytes": 15665.0,
+   "input_tokens": 51221.0,
+   "output_tokens": 3238.0,
+   "cost_usd": 0.163462,
+   "seconds": 37.2
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "login",
+   "input": "REST JSON",
+   "icons_boxes_pct": 89.2857,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.7551,
+   "icons_boxes_pct_8px": 89.2857,
+   "design_data_bytes": 65963.0,
+   "input_tokens": 139324.0,
+   "output_tokens": 3896.0,
+   "cost_usd": 0.259652,
+   "seconds": 49.4
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "login",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.6613,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 8147.0,
+   "input_tokens": 73773.0,
+   "output_tokens": 3143.0,
+   "cost_usd": 0.166388,
+   "seconds": 38.2
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "settings",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.505,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 14979.0,
+   "input_tokens": 56468.0,
+   "output_tokens": 2868.0,
+   "cost_usd": 0.158361,
+   "seconds": 36.3
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "settings",
+   "input": "REST JSON",
+   "icons_boxes_pct": 95.8333,
+   "text_pct": 90.099,
+   "pixel_diff_pct": 2.8224,
+   "icons_boxes_pct_8px": 95.8333,
+   "design_data_bytes": 79727.0,
+   "input_tokens": 94431.0,
+   "output_tokens": 3753.0,
+   "cost_usd": 0.209376,
+   "seconds": 48.9
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "settings",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3142,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 9186.0,
+   "input_tokens": 49716.0,
+   "output_tokens": 2610.0,
+   "cost_usd": 0.096487,
+   "seconds": 33.9
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 80.0,
+   "text_pct": 96.25,
+   "pixel_diff_pct": 3.3946,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 40371.0,
+   "input_tokens": 80487.0,
+   "output_tokens": 3896.0,
+   "cost_usd": 0.2684,
+   "seconds": 49.5
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing",
+   "input": "REST JSON",
+   "icons_boxes_pct": 65.7143,
+   "text_pct": 95.4167,
+   "pixel_diff_pct": 4.2259,
+   "icons_boxes_pct_8px": 77.1429,
+   "design_data_bytes": 477587.0,
+   "input_tokens": 59121.0,
+   "output_tokens": 3841.0,
+   "cost_usd": 0.219866,
+   "seconds": 45.2
+  },
+  {
+   "model": "Claude Opus 5.5",
+   "screen": "pricing",
+   "input": "spec.md",
+   "icons_boxes_pct": 45.7143,
+   "text_pct": 87.9167,
+   "pixel_diff_pct": 6.0834,
+   "icons_boxes_pct_8px": 87.1429,
+   "design_data_bytes": 11459.0,
+   "input_tokens": 53759.0,
+   "output_tokens": 3135.0,
+   "cost_usd": 0.147949,
+   "seconds": 38.4
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "shop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 98.6207,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.0171,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 74734.0,
+   "input_tokens": 124459.0,
+   "output_tokens": 2969.0,
+   "cost_usd": null,
+   "seconds": 76.5
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "shop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.9724,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 707190.0,
+   "input_tokens": 115404.0,
+   "output_tokens": 3160.0,
+   "cost_usd": null,
+   "seconds": 79.1
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "shop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.9583,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 19505.0,
+   "input_tokens": 103903.0,
+   "output_tokens": 2841.0,
+   "cost_usd": null,
+   "seconds": 71.8
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "about",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3474,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 40470.0,
+   "input_tokens": 110324.0,
+   "output_tokens": 2309.0,
+   "cost_usd": null,
+   "seconds": 63.2
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "about",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3471,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 2143892.0,
+   "input_tokens": 142996.0,
+   "output_tokens": 2804.0,
+   "cost_usd": null,
+   "seconds": 75.4
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "about",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3483,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 13493.0,
+   "input_tokens": 94212.0,
+   "output_tokens": 2326.0,
+   "cost_usd": null,
+   "seconds": 61.6
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing-desktop",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 97.9381,
+   "text_pct": 98.8713,
+   "pixel_diff_pct": 0.7909,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 72200.0,
+   "input_tokens": 208709.0,
+   "output_tokens": 3254.0,
+   "cost_usd": null,
+   "seconds": 87.1
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing-desktop",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.7744,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 873392.0,
+   "input_tokens": 126418.0,
+   "output_tokens": 3128.0,
+   "cost_usd": null,
+   "seconds": 78.3
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing-desktop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.7742,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 19686.0,
+   "input_tokens": 106458.0,
+   "output_tokens": 2943.0,
+   "cost_usd": null,
+   "seconds": 74.3
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "login",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.4805,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 15665.0,
+   "input_tokens": 58451.0,
+   "output_tokens": 1692.0,
+   "cost_usd": null,
+   "seconds": 47.0
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "login",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.4087,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 65963.0,
+   "input_tokens": 92219.0,
+   "output_tokens": 2117.0,
+   "cost_usd": null,
+   "seconds": 56.6
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "login",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.4771,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 8147.0,
+   "input_tokens": 57316.0,
+   "output_tokens": 1753.0,
+   "cost_usd": null,
+   "seconds": 46.2
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "settings",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.1827,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 14979.0,
+   "input_tokens": 58548.0,
+   "output_tokens": 1717.0,
+   "cost_usd": null,
+   "seconds": 46.2
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "settings",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 99.0099,
+   "pixel_diff_pct": 1.3215,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 79727.0,
+   "input_tokens": 94866.0,
+   "output_tokens": 1974.0,
+   "cost_usd": null,
+   "seconds": 57.9
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "settings",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.0725,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 9186.0,
+   "input_tokens": 40551.0,
+   "output_tokens": 1583.0,
+   "cost_usd": null,
+   "seconds": 42.1
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing",
+   "input": "Figma MCP",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 98.75,
+   "pixel_diff_pct": 1.4781,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 40371.0,
+   "input_tokens": 89767.0,
+   "output_tokens": 1672.0,
+   "cost_usd": null,
+   "seconds": 46.8
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing",
+   "input": "REST JSON",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3789,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 477587.0,
+   "input_tokens": 72126.0,
+   "output_tokens": 1736.0,
+   "cost_usd": null,
+   "seconds": 45.9
+  },
+  {
+   "model": "GPT-6.3 Astra",
+   "screen": "pricing",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3844,
+   "icons_boxes_pct_8px": 100.0,
+   "design_data_bytes": 11459.0,
+   "input_tokens": 56168.0,
+   "output_tokens": 1575.0,
+   "cost_usd": null,
+   "seconds": 42.1
+  }
+ ],
+ "verdicts": [
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    35.17,
+    29.23,
+    28.87
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    3.1,
+    6.21,
+    9.03
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    1.4,
+    1.62,
+    1.21
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    2.06
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.23
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.02,
+    0.02,
+    0.06
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    34.48,
+    40.0,
+    55.67
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    5.24,
+    6.21,
+    13.54
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "better",
+   "screens_ahead": 3,
+   "screens_behind": 0,
+   "gaps": [
+    2.55,
+    1.9,
+    2.34
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "worse",
+   "screens_ahead": 0,
+   "screens_behind": 2,
+   "gaps": [
+    -28.28,
+    -13.85,
+    1.03
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "worse",
+   "screens_ahead": 0,
+   "screens_behind": 2,
+   "gaps": [
+    -8.1,
+    -6.86,
+    0.45
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "mixed",
+   "screens_ahead": 0,
+   "screens_behind": 1,
+   "gaps": [
+    -0.68,
+    -0.35,
+    0.17
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 0,
+   "gaps": [
+    1.38,
+    0.0,
+    2.06
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    1.13
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.06,
+    -0.0,
+    0.02
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "unseen",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.01,
+    -0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "better",
+   "screens_ahead": 2,
+   "screens_behind": 0,
+   "gaps": [
+    42.86,
+    0.0,
+    5.71
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 0,
+   "gaps": [
+    4.41,
+    0.0,
+    1.25
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "better",
+   "screens_ahead": 2,
+   "screens_behind": 0,
+   "gaps": [
+    0.77,
+    0.27,
+    1.25
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    1.25
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Haiku 5.5",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 0,
+   "gaps": [
+    -0.04,
+    0.66,
+    0.09
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 1,
+   "gaps": [
+    46.43,
+    0.0,
+    -34.29
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 1,
+   "gaps": [
+    4.41,
+    0.0,
+    -8.33
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 1,
+   "gaps": [
+    0.69,
+    0.19,
+    -2.69
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "mixed",
+   "screens_ahead": 2,
+   "screens_behind": 1,
+   "gaps": [
+    10.71,
+    4.17,
+    -20.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 1,
+   "gaps": [
+    0.0,
+    9.9,
+    -7.5
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "Claude Opus 5.5",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "mixed",
+   "screens_ahead": 1,
+   "screens_behind": 1,
+   "gaps": [
+    0.09,
+    1.51,
+    -1.86
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "icons_boxes",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    1.25
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "Figma MCP",
+   "metric": "pixels",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.11,
+    0.09
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "icons_boxes",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "text",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    0.0,
+    0.99,
+    0.0
+   ]
+  },
+  {
+   "screens": "earlier",
+   "model": "GPT-6.3 Astra",
+   "against": "REST JSON",
+   "metric": "pixels",
+   "verdict": "no clear difference",
+   "screens_ahead": 0,
+   "screens_behind": 0,
+   "gaps": [
+    -0.07,
+    0.25,
+    -0.01
+   ]
+  }
+ ],
+ "fix_check": [
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "shop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.9567,
+   "icons_boxes_pct_8px": null,
+   "design_data_bytes": 20436.0,
+   "input_tokens": 185324.0,
+   "output_tokens": 21381.0,
+   "cost_usd": 0.020878,
+   "seconds": 92.6
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "about",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 1.3452,
+   "icons_boxes_pct_8px": null,
+   "design_data_bytes": 14466.0,
+   "input_tokens": 191353.0,
+   "output_tokens": 31199.0,
+   "cost_usd": 0.02492,
+   "seconds": 135.1
+  },
+  {
+   "model": "Claude Haiku 5.5",
+   "screen": "pricing-desktop",
+   "input": "spec.md",
+   "icons_boxes_pct": 100.0,
+   "text_pct": 100.0,
+   "pixel_diff_pct": 0.7805,
+   "icons_boxes_pct_8px": null,
+   "design_data_bytes": 20419.0,
+   "input_tokens": 144497.0,
+   "output_tokens": 24351.0,
+   "cost_usd": 0.020168,
+   "seconds": 110.0
+  }
+ ]
+}
